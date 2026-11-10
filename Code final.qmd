@@ -22,7 +22,9 @@ library(ggplot2)
 library(patchwork)
 ```
 
-# Importation des données 
+# Data importation and first visualisation 
+
+Import all raw data, cleaned
 
 ```{r}
  
@@ -47,15 +49,9 @@ cattle_density <- st_read("data/raw_density_cows/raw_density_cows.shp")
 
 ```
 
-Ajout quelques graphes pour visu
-
-# ------------------------
-
-# RISQUE PAR VOIE - Normalisation
-
-#------------------------- \# Visualisation création d'histogramme pour chaque donnée on creer un histogramme pour regarder la distribution des données pour choisir la methode de normalisation la plus adaptée
-
 ## Introduction
+
+Some visualisation for introduction
 
 ```{r}
 
@@ -64,7 +60,7 @@ Ajout quelques graphes pour visu
 
 ## Introduction #################################
 # Créer chaque histogramme individuellement
-ImportB <- ggplot(cattle_import, aes(x = Numberof.a)) +
+ImportB <- ggplot(cattle_import, aes(x = Nmbrf__)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Import de bovins") +
   theme_minimal()
@@ -75,19 +71,19 @@ ImportC <- ggplot(horse_import, aes(x = Nmbrf__)) +
   theme_minimal() + 
   scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
 
-TropoC <- ggplot(tropo_china, aes(x = X_count)) +
+TropoC <- ggplot(tropolink_china, aes(x = X_count)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Tropolink Chine") +
   theme_minimal() +
   scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
 
-TropoJ <- ggplot(tropo_japan, aes(x = X_count)) +
+TropoJ <- ggplot(tropolink_japan, aes(x = X_count)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Tropolink Japon") +
   theme_minimal() +
   scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
 
-TropoNK <- ggplot(tropo_northkorea, aes(x = field_1_co)) +
+TropoNK <- ggplot(tropolink_northkorea, aes(x = field_1_co)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Tropolink Corée du Nord") +
   theme_minimal() +
@@ -297,7 +293,7 @@ hist(as.numeric(as.matrix(gravity_market_sym[, -1])), breaks = 30)
 hist(as.numeric(as.matrix(gravity_market_norm[, -1])), breaks = 30)
 ```
 
-#---------------------------------------------- \# CARTES FINALES #---------------------------------------------- \# Calcul des pondérations
+#---------------------------------------------- \# CARTES FINALES #---------------------------------------------- A changer : importer tableau des experts au lieu de le coder en dur
 
 ```{r}
 # ============================================================
