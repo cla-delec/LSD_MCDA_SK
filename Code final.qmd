@@ -20,6 +20,8 @@ library(readr)
 library(sf)
 library(ggplot2)
 library(patchwork)
+library(dplyr)
+library(purrr)
 ```
 
 # Data importation and first visualisation 
@@ -336,9 +338,7 @@ afficher_resultats("Diffusion", resultats_D)
 ## Introduction
 
 ```{r}
-library(dplyr)
-library(purrr)
-library(sf)
+
 
 # Import
 #  a = Import BV; b = Tropo C; c = Tropo J; d = Tropo NK, e = Import Cv
@@ -421,9 +421,7 @@ st_write(Risk_introduction, "risk_introduction_3experts3.shp")
 Version mais avec pour l'import de bovins réduit à seulement le district qui importe régulièrement
 
 ```{r}
-library(dplyr)
-library(purrr)
-library(sf)
+
 
 # Import
 #  a = Import BV; b = Tropo C; c = Tropo J; d = Tropo NK, e = Import Cv
@@ -502,9 +500,7 @@ st_write(Risk_introductionb, "risk_introductionb.shp")
 ## Diffusion
 
 ```{r}
-library(dplyr)
-library(purrr)
-library(sf)
+
 #--------
 # IMPORT
 #--------
