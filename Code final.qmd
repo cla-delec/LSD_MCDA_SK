@@ -24,34 +24,30 @@ library(patchwork)
 
 # Importation des données 
 
-A FAIRE : IMPORTER DONNEES PROPRES + quelques graphes pour visualiser
-
 ```{r}
-# En théorie on a un district = une valeur pour chaque jeu de donnée. Donc on fait histogramme des valeurs
-
-
-# import de tous les jeux de données 
-## Introduction 
-cattle_import <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Import de bovins brut/Import Cattle 2 brut.shp")
-horse_import <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Import chevaux brut/Import chevaux brut.shp")
-tropo_china <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Tropo Chine brut/Tropo Chine brut.shp")
-tropo_japan <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Tropo Japon brut/Tropo Japon Brut.shp")
-tropo_northkorea <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Tropo Corée du Nord/Tropo Corée du Nord brut.shp")
+ 
+## Introduction maps
+cattle_import <- st_read("data/raw_cow_import/raw_cow_import.shp")
+horse_import <- st_read("data/raw_horse_import/raw_horse_import.shp")
+tropolink_china <- st_read("data/tropolink_china_raw/tropolink_china_raw.shp")
+tropolink_japan <- st_read("data/tropolink_japan_raw/tropolink_japan_raw.shp")
+tropolink_northkorea <- st_read("data/tropolink_NK_raw/tropolink_NK_raw.shp")
 
 ## Diffusion 
-gravity_farm <- read.csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Matrice brut transport ferme bovins/flux_gravity_fermes.csv")
-gravity_market <- read.csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Matrice brut marchés/gravity_marché_brut.csv") 
-gravity_market_sym <- read.csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Matrice brut marchés/flux_gravity_marchés_sym.csv")
-gravity_slaughter <- read.csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Transport bovins abattoirs/matrice_transport_bovin_abattoir_od.csv")
-shortdist_vect <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Vect vent courte dist/buffer_inter_districts.csv")
-horse_gravity_farm <- read.csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Matrice brut transport ferme chevaux/flux_gravity_fermes_chevaux.csv")
-horse_gravity_slaughter <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Transport chevaux abattoirs /matrice_transport_chevaux_abattoir_od.csv")
+cows_gravity_farm <- read.csv("data/matrix_raw_transport_cows/flux_gravity_farms.csv")
+cows_gravity_market <- read.csv("data/matrix_markets_raw/gravity_markets_brut.csv") 
+cows_gravity_market_sym <- read.csv("data/matrix_markets_raw/flux_gravity_markets_sym.csv")
+cows_gravity_slaughter <- read.csv("data/transport_cows_slaughter/matrice_transport_bovin_abattoir_od.csv")
+horse_gravity_farm <- read.csv("data/matrix_raw_transport_horses/flux_gravity_fermes_chevaux.csv")
+horse_gravity_slaughter <- read_csv("data/transport_horses_slaughter/matrice_transport_chevaux_abattoir_od.csv")
+shortdist_vect <- read_csv("data/wind_short_dist/buffer_inter_districts.csv")
 
-## Prédispo districts 
-cattle_density <- st_read("/Users/admin/Desktop/Stage M2 /Score final/données brutes /Densité de bovins brut/Densité de bovins brut.shp")
-meteo_vecteur # pas forcément d'interet car il n'y a déjà pas de variabilité 
+## District susceptibility
+cattle_density <- st_read("data/raw_density_cows/raw_density_cows.shp")
 
 ```
+
+Ajout quelques graphes pour visu
 
 # ------------------------
 
