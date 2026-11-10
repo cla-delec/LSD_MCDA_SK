@@ -51,15 +51,12 @@ cattle_density <- st_read("data/raw_density_cows/raw_density_cows.shp")
 
 ## Introduction
 
-Some visualisation for introduction
+Some visualisation for introduction risk maps
 
 ```{r}
 
-# On regroupe tous les histogrammes un meme pannel de GGplot 
-
 
 ## Introduction #################################
-# Créer chaque histogramme individuellement
 ImportB <- ggplot(cattle_import, aes(x = Nmbrf__)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Import de bovins") +
@@ -96,9 +93,6 @@ TropoNK <- ggplot(tropolink_northkorea, aes(x = field_1_co)) +
 ## Diffusion
 
 ```{r}
-# Histogrammes
-library(ggplot2)
-library(patchwork)
 
 Farm_cattle <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_farm[, -1])))) %>% 
          filter(x > 0), aes(x = x)) +
@@ -114,14 +108,14 @@ Farm_horse <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity
   theme_minimal() +
   scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 5000, 10000, 20000))  
 
-Market <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_market[, -1])))) %>% 
+Market <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_market[, -1])))) %>% 
          filter(x > 0), aes(x = x)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Transports marchés") +
   theme_minimal() +
   scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 2000, 4000, 6000))  
 
-Cattle_slaughter <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_slaughter[, -1])))) %>% 
+Cattle_slaughter <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_slaughter[, -1])))) %>% 
          filter(x > 0), aes(x = x)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Bovins abattoirs") +
@@ -145,155 +139,83 @@ Vecteurs <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(shortdist_vect[
 # Panel 
 (Farm_cattle | Farm_horse | Market) / (Cattle_slaughter | Horse_slaughter | Vecteurs)
 
-# pa sdistrict 
-hist(cattle_density$Nb.bov.km2)
-marchés <- read_xlsx("/Users/admin/Desktop/Stage M2 /Données Corée/RE Re List of required data for risk analysis of LSD/Size livestock market data.xlsx")
-marchésI <- read_xlsx("/Users/admin/Desktop/Stage M2 /Données Corée/RE Re List of required data for risk analysis of LSD/Imput livestock market data.xlsx")
-
-hist(marchés$`Trading volume in 2025(headcount)`)
-hist(marchésI$`Trading volume`)
-
-mean(marchés$`Trading volume in 2025(headcount)`)
-sum(marchésI$`Trading volume`)
 ```
 
-# Normalisation
+# Standardization
 
-D'abord on Normalise pour avoir des cartes comparable de 0 à 1 \## introduction
+All data are standardized for comparison purposes. All values are between 0 and 1.
 
 ```{r}
-# Principe 
-df$X_normalise <- df$X / max(df$X, na.rm = TRUE) # normalisation par division par la valeure maximale
 
-# Introduction 
-cattle_import$Numberof.a[is.na(cattle_import$Numberof.a)] <- 0
-cattle_import$NBBV_norm <- cattle_import$Numberof.a / max(cattle_import$Numberof.a, na.rm = TRUE)  
+# function to apply min-max normalization
+normalize_max <- function(data, col, new_col) {
+  stopifnot(col %in% names(data))
 
-st_write(cattle_import, "cattle_import2_norm.shp")
+  data[[col]][is.na(data[[col]])] <- 0
 
-horse_import$Nmbrf__[is.na(horse_import$Nmbrf__)] <- 0
-horse_import$NBCV_norm <- horse_import$Nmbrf__ / max(horse_import$Nmbrf__, na.rm = TRUE)
+  max_val <- max(data[[col]], na.rm = TRUE)
+  if (max_val == 0) {
+    warning("Max of '", col, "' is 0; '", new_col, "' set to 0.")
+    data[[new_col]] <- 0
+  } else {
+    data[[new_col]] <- data[[col]] / max_val
+  }
 
-st_write(horse_import, "horse_import_norm.shp")
+  data
+}
 
-tropo_china$X_count[is.na(tropo_china$X_count)] <- 0
-tropo_china$X_norm <- tropo_china$X_count / max(tropo_china$X_count, na.rm = TRUE)
+# Introduction
+cattle_import   <- normalize_max(cattle_import,   "Nmbrf__",     "NBBV_norm")
+horse_import    <- normalize_max(horse_import,    "Nmbrf__",     "NBCV_norm")
+tropolink_china     <- normalize_max(tropolink_china,     "X_count",     "X_norm")
+tropolink_japan     <- normalize_max(tropolink_japan,     "X_count",     "X_norm")
+tropolink_northkorea <- normalize_max(tropolink_northkorea, "field_1_co", "X_norm")
 
-st_write(tropo_china, "tropo_china_norm.shp")
+# Densité de bovins
+cattle_density  <- normalize_max(cattle_density,  "Nb.bov.km2",  "X_norm")
 
-tropo_japan$X_count[is.na(tropo_japan$X_count)] <- 0
-tropo_japan$X_norm <- tropo_japan$X_count / max(tropo_japan$X_count, na.rm = TRUE)
 
-st_write(tropo_japan, "tropo_japon_norm.shp")
-
-tropo_northkorea$field_1_co[is.na(tropo_northkorea$field_1_co)] <- 0
-tropo_northkorea$X_norm <- tropo_northkorea$field_1_co / max(tropo_northkorea$field_1_co, na.rm = TRUE)
-
-st_write(tropo_northkorea, "tropo_NK_norm.shp")
-
-hist(cattle_import$NBBV_norm)
-hist(cattle_import$Numberof.a)
-
-hist(horse_import$NBCV_norm)
-hist(horse_import$Nmbrf__)
-
-hist(tropo_china$X_norm)
-hist(tropo_china$X_count)
-
-hist(tropo_japan$X_norm)
-hist(tropo_japan$X_count)
-
-hist(tropo_northkorea$X_norm)
-hist(tropo_northkorea$field_1_co)
-
-# Sans les 0
-hist(horse_import$NBCV_norm[horse_import$NBCV_norm != 0], breaks = 30)
-hist(tropo_china$X_norm[tropo_china$X_norm != 0], breaks = 30)
-hist(tropo_japan$X_norm[tropo_japan$X_norm != 0], breaks = 30)
-hist(tropo_northkorea$X_norm[tropo_northkorea$X_norm != 0], breaks = 30)
-
-# Densité de bovins 
-cattle_density$Nb.bov.km2[is.na(cattle_density$Nb.bov.km2)] <- 0
-cattle_density$X_norm <- cattle_density$Nb.bov.km2 / max(cattle_density$Nb.bov.km2, na.rm = TRUE)
-
-st_write(cattle_density, "cattle_density_norm.shp")
 ```
-
-## diffusion
 
 ```{r}
-# Diffusion 
-## même principe qu'avant mais sur tout le tableau sauf la première colonne 
-#### Transport Bovins ferme
-gravity_farm[is.na(gravity_farm)] <- 0
-gravity_farm_norm <- gravity_farm
-gravity_farm_norm[, -1] <- as.numeric(as.matrix(gravity_farm[, -1])) / max(as.numeric(as.matrix(gravity_farm[, -1])), na.rm = TRUE)
+normalize_matrix_max <- function(data, id_cols = 1) {
+  val_idx <- seq_along(data)[-seq_len(id_cols)]
 
-write.csv2(gravity_farm_norm, "gravity_farm_bovin_norm.csv")
+  mat <- as.matrix(data[, val_idx, drop = FALSE])
+  storage.mode(mat) <- "numeric"
+  mat[is.na(mat)] <- 0
 
-hist(as.numeric(as.matrix(gravity_farm[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(gravity_farm_norm[, -1])), breaks = 30)
+  max_val <- max(mat)
+  if (max_val == 0) {
+    warning("Global max is 0; all values set to 0.")
+  } else {
+    mat <- mat / max_val
+  }
 
-#### gravity_slaughter
-gravity_slaughter[is.na(gravity_slaughter)] <- 0
-gravity_slaughter_norm <- gravity_slaughter
-gravity_slaughter_norm[, -1] <- as.numeric(as.matrix(gravity_slaughter[, -1])) / max(as.numeric(as.matrix(gravity_slaughter[, -1])), na.rm = TRUE)
+  data[, val_idx] <- as.data.frame(mat)
+  data
+}
 
-write.csv(gravity_slaughter_norm, "abatoirs_bovin_norm.csv")
+# Diffusion
+## Transport bovins
+gravity_farm_norm          <- normalize_matrix_max(gravity_farm)
+gravity_slaughter_norm     <- normalize_matrix_max(gravity_slaughter)
+shortdist_vect_norm        <- normalize_matrix_max(shortdist_vect)
 
-hist(as.numeric(as.matrix(gravity_slaughter[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(gravity_slaughter_norm[, -1])), breaks = 30)
+## Transport chevaux
+horse_gravity_farm_norm      <- normalize_matrix_max(horse_gravity_farm)
+matrice_wide_norm            <- normalize_matrix_max(matrice_wide)
+horse_gravity_slaughter_norm <- normalize_matrix_max(horse_gravity_slaughter)
 
-#### shortdist_vect  
-shortdist_vect[is.na(shortdist_vect)] <- 0
-max_val <- max(as.numeric(as.matrix(shortdist_vect[, -1])), na.rm = TRUE)
-shortdist_vect_norm <- shortdist_vect
-shortdist_vect_norm[, -1] <- as.data.frame(matrix(as.numeric(as.matrix(shortdist_vect[, -1])) / max_val, nrow = nrow(shortdist_vect)))
-
-
-write.csv(shortdist_vect_norm, "short_dist_vect_norm.csv")
-
-hist(as.numeric(as.matrix(shortdist_vect[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(shortdist_vect_norm[, -1])), breaks = 30)
-
-#### horse_gravity_farm
-horse_gravity_farm[is.na(horse_gravity_farm)] <- 0
-horse_gravity_farm_norm <- horse_gravity_farm
-horse_gravity_farm_norm[, -1] <- as.numeric(as.matrix(horse_gravity_farm[, -1])) / max(as.numeric(as.matrix(horse_gravity_farm[, -1])), na.rm = TRUE)
-
-write.csv(matrice_wide_norm, "gravity_ferme_chevaux_norm.csv")
-
-mat_wide <- as.matrix(matrice_wide[, -1])
-mat_wide_norm <- mat_wide / max(mat_wide, na.rm = TRUE)
-matrice_wide_norm <- cbind(district_i = matrice_wide$district_i, as.data.frame(mat_wide_norm))
-
-
-hist(as.numeric(as.matrix(horse_gravity_farm[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(horse_gravity_farm_norm[, -1])), breaks = 30)
-
-####horse_gravity_slaughter
-horse_gravity_slaughter[is.na(horse_gravity_slaughter)] <- 0
-max_val <- max(as.numeric(as.matrix(horse_gravity_slaughter[, -1])), na.rm = TRUE)
-horse_gravity_slaughter_norm <- horse_gravity_slaughter
-horse_gravity_slaughter_norm[, -1] <- as.data.frame(matrix(as.numeric(as.matrix(horse_gravity_slaughter[, -1])) / max_val, nrow = nrow(horse_gravity_slaughter)))
-
-write.csv(horse_gravity_slaughter_norm, "abattoir_chevaux_norm.csv")
-
-hist(as.numeric(as.matrix(horse_gravity_slaughter[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(horse_gravity_slaughter_norm[, -1])), breaks = 30)
-
-# Marchés
-gravity_market_sym[is.na(gravity_market_sym)] <- 0
-gravity_market_norm <- gravity_market_sym
-gravity_market_norm[, -1] <- as.numeric(as.matrix(gravity_market_sym[, -1])) / max(as.numeric(as.matrix(gravity_market_sym[, -1])), na.rm = TRUE)
-
-write.csv(gravity_market_norm, "marchés_bovins_norm.csv")
-
-hist(as.numeric(as.matrix(gravity_market_sym[, -1])), breaks = 30)
-hist(as.numeric(as.matrix(gravity_market_norm[, -1])), breaks = 30)
+## Marchés
+gravity_market_norm        <- normalize_matrix_max(gravity_market_sym)
 ```
 
-#---------------------------------------------- \# CARTES FINALES #---------------------------------------------- A changer : importer tableau des experts au lieu de le coder en dur
+## Weigh according to expert opinions
+
+Explain questionnaire and synthesis document.
+
+*To be changed: import expert weights instead of hardcoded*
 
 ```{r}
 # ============================================================
