@@ -1470,7 +1470,7 @@ library(dplyr)
 library(tidyr)
 library(ggplot2)
 
-# 1) Nettoyage (reprend ton code)
+# 1) Nettoyage
 colnames(Risk_spread_qual) <- gsub("^X", "", colnames(Risk_spread_qual))
 Risk_spread_qual$district_i <- Risk_spread_qual$district_i |> as.character() |> trimws()
 
