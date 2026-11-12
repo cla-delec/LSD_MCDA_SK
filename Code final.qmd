@@ -24,7 +24,7 @@ library(dplyr)
 library(purrr)
 ```
 
-# Data importation and first visualisation 
+# Data importation and first visualisation
 
 Import all raw data, cleaned
 
@@ -96,7 +96,7 @@ TropoNK <- ggplot(tropolink_northkorea, aes(x = field_1_co)) +
 
 ```{r}
 
-Farm_cattle <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_farm[, -1])))) %>% 
+Farm_cattle <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_farm[, -1])))) %>% 
          filter(x > 0), aes(x = x)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Transports fermes B") +
@@ -200,28 +200,25 @@ normalize_matrix_max <- function(data, id_cols = 1) {
 
 # Diffusion
 ## Transport bovins
-gravity_farm_norm          <- normalize_matrix_max(gravity_farm)
-gravity_slaughter_norm     <- normalize_matrix_max(gravity_slaughter)
+gravity_farm_norm          <- normalize_matrix_max(cows_gravity_farm)
+gravity_slaughter_norm     <- normalize_matrix_max(cows_gravity_slaughter)
 shortdist_vect_norm        <- normalize_matrix_max(shortdist_vect)
 
 ## Transport chevaux
 horse_gravity_farm_norm      <- normalize_matrix_max(horse_gravity_farm)
-matrice_wide_norm            <- normalize_matrix_max(matrice_wide)
 horse_gravity_slaughter_norm <- normalize_matrix_max(horse_gravity_slaughter)
 
 ## Marchés
-gravity_market_norm        <- normalize_matrix_max(gravity_market_sym)
+cows_gravity_market_norm        <- normalize_matrix_max(cows_gravity_market_sym)
 ```
 
 ## Weigh according to expert opinions
 
 Explain questionnaire and synthesis document.
 
-*To be changed: import expert weights instead of hardcoded*
-
 ```{r}
 # ============================================================
-# FONCTION DU CALCUL PAR VOIE ET PAR SCÉNARIO
+# Calculate final weights (weighted average)
 # ============================================================
 
 calcul <- function(experts, coefficients) {
