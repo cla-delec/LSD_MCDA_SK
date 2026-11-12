@@ -6,7 +6,7 @@ editor: visual
 
 # -----------------------
 
-# Visualisation des données Corée du Sud
+# Introduction and diffusion risk maps - LSD in South Korea
 
 # -----------------------
 
@@ -39,7 +39,6 @@ tropolink_northkorea <- st_read("data/tropolink_NK_raw/tropolink_NK_raw.shp")
 
 ## Diffusion 
 cows_gravity_farm <- read.csv("data/matrix_raw_transport_cows/flux_gravity_farms.csv")
-cows_gravity_market <- read.csv("data/matrix_markets_raw/gravity_markets_brut.csv") 
 cows_gravity_market_sym <- read.csv("data/matrix_markets_raw/flux_gravity_markets_sym.csv")
 cows_gravity_slaughter <- read.csv("data/transport_cows_slaughter/matrice_transport_bovin_abattoir_od.csv")
 horse_gravity_farm <- read.csv("data/matrix_raw_transport_horses/flux_gravity_fermes_chevaux.csv")
@@ -110,7 +109,7 @@ Farm_horse <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity
   theme_minimal() +
   scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 5000, 10000, 20000))  
 
-Market <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_market[, -1])))) %>% 
+Market <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_market_sym[, -1])))) %>% 
          filter(x > 0), aes(x = x)) +
   geom_histogram(bins = 30, fill = "steelblue", color = "white") +
   labs(title = "Transports marchés") +
@@ -200,8 +199,8 @@ normalize_matrix_max <- function(data, id_cols = 1) {
 
 # Diffusion
 ## Transport bovins
-gravity_farm_norm          <- normalize_matrix_max(cows_gravity_farm)
-gravity_slaughter_norm     <- normalize_matrix_max(cows_gravity_slaughter)
+cows_gravity_farm_norm          <- normalize_matrix_max(cows_gravity_farm)
+cows_gravity_slaughter_norm     <- normalize_matrix_max(cows_gravity_slaughter)
 shortdist_vect_norm        <- normalize_matrix_max(shortdist_vect)
 
 ## Transport chevaux
@@ -352,7 +351,6 @@ plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff", weighted = TRUE)
 #---------------------
 
 # get geometry
-
 Risk_introduction <- st_sf(geometry = cattle_import$geometry)
  
 pathway_map <- c(
@@ -393,604 +391,98 @@ st_write(Risk_introduction, "data/final_df/risk_introduction_sc1_sc2.shp")
 
 ```{r}
 
-#--------
-# IMPORT
-#--------
-# a = ferme BV ; b = marchés ; c = abattoirs ; d = vol vecteur ; e = ferme CV ; f = abattoirs chevaux
-
-########################################
-### AVEC CORRECTION ??? 
-#######################################
-# MATRICES DE CERTAINS DISTRICTS D2CALLES VERS LA DROITE 
-# Ordre de référence = ordre des colonnes (qui est cohérent entre toutes les matrices)
-ordre_ref <- gsub("^X", "", colnames(voieD_b)[-c(1,2)])  # on prend marchés comme référence
-
-# Fonction de réordonnancement
-reordonner_matrice <- function(df, nom_col_origine, ordre_ref) {
+# Reorder the rows of df so that its district IDs follow ordre_ref
+reorder_matrice <- function(df, nom_col_origine, ordre_ref) {
   ids <- as.character(df[[nom_col_origine]])
-  idx <- match(ordre_ref, ids)  # trouve l'ordre à appliquer
+  idx <- match(ordre_ref, ids)  # find order
   
-  if (any(is.na(idx))) stop("Districts manquants dans la correspondance")
+  if (any(is.na(idx))) stop("Missing districts")
   
   df_reordered <- df[idx, ]
   return(df_reordered)
 }
 
-# Réordonner les matrices problématiques
-voieD_a <- reordonner_matrice(voieD_a, "district_i", ordre_ref)
-voieD_d <- reordonner_matrice(voieD_d, "district_j", ordre_ref)
-voieD_e <- reordonner_matrice(voieD_e, "district_i", ordre_ref)
+order_ref <- gsub("^X", "", colnames(cows_gravity_market_norm)[-c(1)])
 
-# Vérifier que c'est bon
-verifier_correspondance(voieD_a, "Ferme BV")
-verifier_correspondance(voieD_d, "Vecteurs")
-verifier_correspondance(voieD_e, "Ferme CV")
-##############################################################################
-##############################################################################
+cows_gravity_farms_norm <- reorder_matrice(cows_gravity_farm_norm, "district_i", order_ref)
+shortdist_vect_norm <- reorder_matrice(shortdist_vect_norm, "district_j", order_ref)
+horse_gravity_farm_norm <- reorder_matrice(horse_gravity_farm_norm, "district_i", order_ref)
 
-# Extraire les matrices  (sans la colonne ID origine)
-mat_a <- as.matrix(voieD_a[, -c(1, 2)])
-mat_b <- as.matrix(voieD_b[, -c(1, 2)])
-mat_c <- as.matrix(voieD_c[, -c(1, 2)])
-mat_d <- as.matrix(voieD_d[, -c(1, 2)])
-mat_e <- as.matrix(voieD_e[, -c(1, 2)])
-mat_f <- as.matrix(voieD_f[, -c(1, 2)])
+# Extract without ID column
+mat_cows_gravity_farm <- as.matrix(cows_gravity_farm_norm[, -c(1)])
+mat_cows_gravity_market <- as.matrix(cows_gravity_market_norm[, -c(1)])
+mat_cows_gravity_slaughter <- as.matrix(cows_gravity_slaughter_norm[, -c(1)])
+mat_shortdist_vect <- as.matrix(shortdist_vect_norm[, -c(1)])
+mat_horse_gravity_farm <- as.matrix(horse_gravity_farm_norm[, -c(1)])
+mat_horse_gravity_slaughter <- as.matrix(horse_gravity_slaughter_norm[, -c(1)])
 
 #--------------------
-# POIDS - Diffusion
+# Calculate final score
 #--------------------
 
-poidsD_a <- resultats_D["moyenne", "a"]
-poidsD_b <- resultats_D["moyenne", "b"]
-poidsD_c <- resultats_D["moyenne", "c"]
-poidsD_d <- resultats_D["moyenne", "d"]
-poidsD_e <- resultats_D["moyenne", "e"]
-poidsD_f <- resultats_D["moyenne", "f"]
-
-#-----------------------
-# CALCUL DU SCORE FINAL
-#-----------------------
-poids_totalD <- poidsD_a + poidsD_b + poidsD_c + poidsD_d + poidsD_e + poidsD_f
+total_weights_diffusion <- sum(final_w_diffusion["mean",])
 
 Risk_spread <- (
-  mat_a * poidsD_a +
-  mat_b * poidsD_b +
-  mat_c * poidsD_c +
-  mat_d * poidsD_d +
-  mat_e * poidsD_e +
-  mat_f * poidsD_f
-) / poids_totalD
+  mat_cows_gravity_farm * final_w_diffusion["mean","transport_farm_cattle"] +
+  mat_cows_gravity_market * final_w_diffusion["mean","transport_market_cattle"] +
+  mat_cows_gravity_slaughter * final_w_diffusion["mean","transport_slaughter_cattle"] +
+  mat_shortdist_vect * final_w_diffusion["mean","wind"] +
+  mat_horse_gravity_farm * final_w_diffusion["mean","transport_farm_horse"] +
+  mat_horse_gravity_slaughter * final_w_diffusion["mean","transport_slaughter_horse"]
+) / total_weights_diffusion
 
-rownames(Risk_spread) <- voieD_a[[1]] # pour garde le nom des districts 
+rownames(Risk_spread) <- cows_gravity_farm_norm[[1]] # name districts 
 
-Risk_spread_df <- data.frame( district_i = voieD_b$district_j, as.data.frame(Risk_spread)) # on remet au format que l'on veut de base 
+Risk_spread_df <- data.frame( district_i = order_ref, as.data.frame(Risk_spread)) # add column with name district 
 
-write_csv(Risk_spread_df, "risk_spread_experts.csv")
+```
+
+```{r}
+
+write_csv(Risk_spread_df, "data/final_df/risk_diffusion.csv")
+
+```
+
+```{r}
 
 #----------------------------------
-# Pour visu les cartes de diffusion
+# Visualize a diffusion map
 #----------------------------------
-# Selection du district 
-districts <- st_read(file.choose())
-districts <- st_make_valid(districts)
 
-# Extraire la ligne du district d'intérêt
+# District of interest
 district_focus <- "41280"
 
 flux_out <- Risk_spread_df %>%
   filter(district_i == district_focus)
 
-# "Pivoter" en format long
+# reformat
 flux_long <- flux_out %>%
   pivot_longer(cols = -district_i, names_to = "destination", values_to = "potential_flow") %>%
-  mutate(destination = gsub("^X", "", destination))  # retirer le X préfixe
+  mutate(destination = gsub("^X", "", destination))  
 
-# Charger un shapefile de référence pour les géométries des districts
-districts_sf <- voie_a[, c("SIG_CD", "geometry")]
+# get a sp for district
+districts_sf <- cattle_import[, c("SIG_CD", "geometry")]
 
-# Joindre les scores aux géométries
+# join geometry for plotting
 flux_map <- districts_sf %>%
   left_join(flux_long, by = c("SIG_CD" = "destination"))
-
-# Visualisation
-library(ggplot2)
 
 ggplot(flux_map) +
   geom_sf(aes(fill = potential_flow), color = "black", linewidth = 0.1) +
   scale_fill_gradientn(colours = c("#ffeeee", "#ff0000"),
     na.value = "grey80",
-    name = "Score de risque\nde diffusion") +
-  labs(title = paste("Risque de diffusion depuis le district", district_focus),
-    subtitle = "Score pondéré par voie de diffusion") +
+    name = "Diffusion risk") +
+  labs(title = paste("Diffusion risk from district ", district_focus),
+    subtitle = "Score weighted for each pathway") +
   theme_minimal()
 
-#-----------------
-# Export pour Qgis
-#-----------------
-# Choisir le district
-district_focus <- "44270"
-
-# Extraire la ligne et pivoter en long
-flux_long <- Risk_spread_df %>%
-  filter(district_i == district_focus) %>%
-  pivot_longer(cols = -district_i, names_to = "destination", values_to = "potential_flow") %>%
-  mutate(destination = gsub("^X", "", destination))
-
-# Joindre aux géométries
-flux_map <- districts %>%
-  left_join(flux_long, by = c("SIG_CD" = "destination"))
-
-# Exporter en SHP
-st_write(flux_map, paste0("diffusion_depuis_", district_focus, ".shp"), delete_layer = TRUE)
 ```
 
-```{r}
-trouver_districts_risque_max <- function(Risk_spread_df, districts_sf, n_top = 2) {
-  
-  # 1. Pivoter en long
-  flux_long <- Risk_spread_df %>%
-    pivot_longer(cols = -district_i, names_to = "destination", values_to = "potential_flow") %>%
-    mutate(destination = gsub("^X", "", destination))
-  
-  # 2. Exclure la diagonale (district vers lui-même)
-  flux_long <- flux_long %>%
-    filter(district_i != destination)
-  
-  # 3. Calculer le score moyen émis vers les voisins par district origine
-  resume <- flux_long %>%
-    group_by(district_i) %>%
-    summarise(score_moyen  = mean(potential_flow, na.rm = TRUE),
-              score_max    = max(potential_flow, na.rm = TRUE),
-              score_total  = sum(potential_flow, na.rm = TRUE)) %>%
-    arrange(desc(score_moyen))
-  
-  # 4. Afficher le top N
-  cat(sprintf("=== Top %d districts à risque de diffusion élevé ===\n\n", n_top))
-  print(head(resume, n_top))
-  
-  # 5. Joindre aux géométries et exporter
-  top_districts <- head(resume, n_top)
-  
-  carte <- districts_sf %>%
-    left_join(top_districts, by = c("SIG_CD" = "district_i")) %>%
-    filter(!is.na(score_moyen))
-  
-  st_write(carte, paste0("top", n_top, "_districts_risque.shp"), delete_layer = TRUE)
-  cat(sprintf("\n✅ Fichier exporté : top%d_districts_risque.shp\n", n_top))
-  
-  return(invisible(resume))
-}
+# Final risk maps
 
-resume <- trouver_districts_risque_max(Risk_spread_df, districts, n_top = 2)
-```
+Combines raw risk maps with the district susceptibilities. Raw risk maps and susceptibilities are combined using categories, according to the OIE guidelines.
 
-# Analyse de sensibilité
-
-Refaire les les cartes de risques Avec Std dev diff à chaque fois, puis comparer tout en box plot
-
-## Scénario 1 - Introduction
-
-### Cartes
-
-```{r}
-
-# recup des données
-poids_base <- resultats_Is1["moyenne", ]
-stds <- resultats_Is1["sd", ]      
-
-# On prépare un tableau pour résultats de sensibilité
-# recup nom des districts pour axe X du boxplot
-Sensi_Intro1 <- data.frame(district = Risk_introduction$SIG_CD)
-Sensi_Intro1 <- data.frame(district = st_drop_geometry(Risk_introduction)$SIG_CD)
-
-# Liste des voies
-voies <- c("a", "b", "c", "d", "e")
-
-# Fonction 
-for (v in voies) {
-  
-  # + standard deviation
-  poids_modifies_plus <- poids_base
-  poids_modifies_plus[v] <- poids_base[v] + stds[v] # ajout la SD à la voie cible
-  
-  ## ajustement des autres voies en redistribuant la différence
-  autres_voies <- setdiff(voies, v)
-  poids_modifies_plus[autres_voies] <- poids_base[autres_voies] - (stds[v] / length(autres_voies))
-  
-  ## Calcul du score final pour le cas "+ SD"
-  poids_total_plus <- sum(poids_modifies_plus)
-  Sensi_Intro1[[paste0(v, "_plus")]] <- (
-    Risk_introduction$score_importBV * poids_modifies_plus["a"] +
-    Risk_introduction$score_TropoC   * poids_modifies_plus["b"] +
-    Risk_introduction$score_TropoJ   * poids_modifies_plus["c"] +
-    Risk_introduction$score_TropoNK  * poids_modifies_plus["d"] +
-    Risk_introduction$score_importCV  * poids_modifies_plus["e"]
-  ) / poids_total_plus
-
-  
-  # CAS 2 : - standard deviation
-  poids_modifies_moins <- poids_base
-  poids_modifies_moins[v] <- poids_base[v] - stds[v] # On soustrait la SD à la voie cible
-  
-  ## ajustement des autres voies en redistribuant la différence
-  poids_modifies_moins[autres_voies] <- poids_base[autres_voies] + (stds[v] / length(autres_voies))
-  
-  ## Calcul du score final pour le cas "- SD"
-  poids_total_moins <- sum(poids_modifies_moins)
-  Sensi_Intro1[[paste0(v, "_moins")]] <- (
-    Risk_introduction$score_importBV * poids_modifies_moins["a"] +
-    Risk_introduction$score_TropoC   * poids_modifies_moins["b"] +
-    Risk_introduction$score_TropoJ   * poids_modifies_moins["c"] +
-    Risk_introduction$score_TropoNK  * poids_modifies_moins["d"] +
-    Risk_introduction$score_importCV  * poids_modifies_moins["e"]
-  ) / poids_total_moins
-}
-
-```
-
-### Box plot
-
-```{r}
-# Preparation du tableau pour le box plot 
-## Transformation du tableau au format long
-df_graphique <- Sensi_Intro1 %>%
-  pivot_longer(cols = -district, names_to = "Scenario_Sensibilite", values_to = "Score")
-
-# Top 20 de la carte de base (scénario 1 par exemple)
-top20_base <- Risk_introduction %>%
-  st_drop_geometry() %>%
-  arrange(desc(score_final1)) %>%
-  slice(1:20) %>%
-  pull(SIG_CD)
-
-df_graphique <- df_graphique %>%
-  mutate(est_top20 = district %in% top20_base)
-
-# Box plot 
-ggplot(df_graphique,aes(x = reorder(district, -Score, FUN = median), y = Score)) +
-  geom_boxplot(fill = "skyblue", color = "darkblue", outlier.shape = NA) +
-  labs(title = "Analyse de sensibilité - Scénario 1 (Introduction)") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 8))
-
-ggplot(df_graphique, aes(x = reorder(district, -Score, FUN = median), y = Score, fill = est_top20)) +
-  geom_boxplot(outlier.shape = NA) +
-  scale_fill_manual(values = c("FALSE" = "skyblue", "TRUE" = "orange"),
-                    labels = c("FALSE" = "Autres districts", "TRUE" = "20 districts les plus à risque")) +
-  coord_cartesian(ylim = c(0, 0.5)) +
-  labs(title = "Analyse de sensibilité - Scénario 1", fill = "Classement initial") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 6), legend.position = c(0.98, 0.98), legend.justification = c("right", "top"),)
-
-# tableau en plus 
-# Rang de chaque district dans chaque scénario de sensibilité
-rang_initial <- Risk_introduction %>% # rang intial dans la carte de base
-  st_drop_geometry() %>%
-  mutate(rang_initial = rank(-score_final1, ties.method = "min")) %>%
-  filter(SIG_CD %in% top20_base) %>%
-  select(district = SIG_CD, rang_initial)
-
-rangs <- df_graphique %>%
-  group_by(Scenario_Sensibilite) %>%
-  mutate(rang = rank(-Score, ties.method = "min")) %>%
-  ungroup() %>%
-  filter(district %in% top20_base) %>%
-  group_by(district) %>%
-  summarise(rang_min = min(rang),
-    rang_max = max(rang), toujours_top20 = all(rang <= 20)) %>%
-  left_join(rang_initial, by = "district") %>%
-  arrange(rang_initial)  # trié par rang initial plutôt que rang_min, plus logique
-
-print(rangs)
-
-```
-
-## Scénario 2 - Introduction
-
-### Cartes
-
-```{r}
-library(dplyr); library(tidyr); library(ggplot2)
-
-# recup des données
-poids_base <- resultats_Is2["moyenne", ]
-stds <- resultats_Is2["sd", ]      
-
-# On prépare un tableau pour résultats de sensibilité
-# recup nom des districts pour axe X du boxplot
-Sensi_Intro2 <- data.frame(district = Risk_introduction$SIG_CD)
-Sensi_Intro2 <- data.frame(district = st_drop_geometry(Risk_introduction)$SIG_CD)
-
-# Liste des voies
-voies <- c("a", "b", "c", "d", "e")
-
-# Fonction 
-for (v in voies) {
-  
-  # + standard deviation
-  poids_modifies_plus <- poids_base
-  poids_modifies_plus[v] <- poids_base[v] + stds[v] # ajout la SD à la voie cible
-  
-  ## ajustement des autres voies en redistribuant la différence
-  autres_voies <- setdiff(voies, v)
-  poids_modifies_plus[autres_voies] <- poids_base[autres_voies] - (stds[v] / length(autres_voies))
-  
-  ## Calcul du score final pour le cas "+ SD"
-  poids_total_plus <- sum(poids_modifies_plus)
-  Sensi_Intro2[[paste0(v, "_plus")]] <- (
-    Risk_introduction$score_importBV * poids_modifies_plus["a"] +
-    Risk_introduction$score_TropoC   * poids_modifies_plus["b"] +
-    Risk_introduction$score_TropoJ   * poids_modifies_plus["c"] +
-    Risk_introduction$score_TropoNK  * poids_modifies_plus["d"] +
-    Risk_introduction$score_importCV  * poids_modifies_plus["e"]
-  ) / poids_total_plus
-
-  
-  # CAS 2 : - standard deviation
-  poids_modifies_moins <- poids_base
-  poids_modifies_moins[v] <- poids_base[v] - stds[v] # On soustrait la SD à la voie cible
-  
-  ## ajustement des autres voies en redistribuant la différence
-  poids_modifies_moins[autres_voies] <- poids_base[autres_voies] + (stds[v] / length(autres_voies))
-  
-  ## Calcul du score final pour le cas "- SD"
-  poids_total_moins <- sum(poids_modifies_moins)
-  Sensi_Intro2[[paste0(v, "_moins")]] <- (
-    Risk_introduction$score_importBV * poids_modifies_moins["a"] +
-    Risk_introduction$score_TropoC   * poids_modifies_moins["b"] +
-    Risk_introduction$score_TropoJ   * poids_modifies_moins["c"] +
-    Risk_introduction$score_TropoNK  * poids_modifies_moins["d"] +
-    Risk_introduction$score_importCV  * poids_modifies_moins["e"]
-  ) / poids_total_moins
-}
-```
-
-### Box plot
-
-```{r}
-# Preparation du tableau pour le box plot 
-## Transformation du tableau au format long
-df_graphique2 <- Sensi_Intro2 %>%
-  pivot_longer(cols = -district, names_to = "Scenario_Sensibilite", 
-    values_to = "Score"
-  )
-
-# Top 20 de la carte de base (scénario 1 par exemple)
-top20_base <- Risk_introduction %>%
-  st_drop_geometry() %>%
-  arrange(desc(score_final2)) %>%
-  slice(1:20) %>%
-  pull(SIG_CD)
-
-df_graphique2 <- df_graphique %>%
-  mutate(est_top20 = district %in% top20_base)
-
-# Box plot 
-ggplot(df_graphique2,aes(x = reorder(district, -Score, FUN = median), y = Score)) +
-  geom_boxplot(fill = "skyblue", color = "darkblue", outlier.shape = NA) +
-  labs(title = "Analyse de sensibilité - Scénario 2 (Introduction)") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 8))
-
-ggplot(df_graphique2, aes(x = reorder(district, -Score, FUN = median), y = Score, fill = est_top20)) +
-  geom_boxplot(outlier.shape = NA) +
-  scale_fill_manual(values = c("FALSE" = "skyblue", "TRUE" = "orange"), labels = c("FALSE" = "Autres districts", "TRUE" = "20 districts les plus à risque")) +
-  coord_cartesian(ylim = c(0, 0.5)) +
-  labs(title = "Analyse de sensibilité - Scénario 2", fill = "Classement initial") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 6), legend.position = c(0.98, 0.98), legend.justification = c("right", "top"),)
-
-# tableau en plus 
-# Rang de chaque district dans chaque scénario de sensibilité
-rang_initial2 <- Risk_introduction %>% # rang intial dans la carte de base
-  st_drop_geometry() %>%
-  mutate(rang_initial2 = rank(-score_final2, ties.method = "min")) %>%
-  filter(SIG_CD %in% top20_base) %>%
-  select(district = SIG_CD, rang_initial2)
-
-rangs2 <- df_graphique2 %>%
-  group_by(Scenario_Sensibilite) %>%
-  mutate(rang2 = rank(-Score, ties.method = "min")) %>%
-  ungroup() %>%
-  filter(district %in% top20_base) %>%
-  group_by(district) %>%
-  summarise(rang_min = min(rang2),
-    rang_max = max(rang2), toujours_top20 = all(rang2 <= 20)) %>%
-  left_join(rang_initial2, by = "district") %>%
-  arrange(rang_initial2)  # trié par rang initial plutôt que rang_min, plus logique
-
-print(rangs2)
-
-```
-
-## Diffusion
-
-### Cartes
-
-```{r}
-liste_tables <- list(a = voieD_a, b = voieD_b, c = voieD_c, d = voieD_d, e = voieD_e, f = voieD_f)
-trouve <- sapply(liste_tables, function(tbl) district_cible %in% tbl[[1]])
-print(trouve)
-
-# petit clean car ça met le bazard
-voieD_a[[2]] <- gsub("^X", "", as.character(voieD_a[[2]]))
-voieD_b[[2]] <- gsub("^X", "", as.character(voieD_b[[2]]))
-voieD_c[[2]] <- gsub("^X", "", as.character(voieD_c[[2]]))
-voieD_d[[2]] <- gsub("^X", "", as.character(voieD_d[[2]]))
-voieD_e[[2]] <- gsub("^X", "", as.character(voieD_e[[2]]))
-voieD_f[[2]] <- gsub("^X", "", as.character(voieD_f[[2]]))
-
-
-# Vu que c'est des matrices, on prend que 3 districts pour tester 
-poids_base <- resultats_D["moyenne", ]
-stds <- resultats_D["sd", ]
-
-# Choix du district à utiliser 
-district_cible <- "52140"
-
-noms_colonnes_propres <- gsub("^X", "", colnames(voieD_a)[-c(1, 2)])
-Sensi_Diffusion <- data.frame(district = noms_colonnes_propres)
-voies <- c("a", "b", "c", "d", "e", "f")
-
-# Fonction
-for (v in voies) {
-
-  # CAS 1 : + écart-type
-  poids_modifies_plus <- poids_base
-  poids_modifies_plus[v] <- poids_base[v] + stds[v]
-  autres_voies <- setdiff(voies, v)
-  poids_modifies_plus[autres_voies] <- poids_base[autres_voies] - (stds[v] / length(autres_voies))
-  poids_total_plus <- sum(poids_modifies_plus)
-
-  Sensi_Diffusion[[paste0(v, "_plus")]] <- as.numeric(
-    (voieD_a[voieD_a[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["a"] +
-     voieD_b[voieD_b[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["b"] +
-     voieD_c[voieD_c[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["c"] +
-     voieD_d[voieD_d[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["d"] +
-     voieD_e[voieD_e[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["e"] +
-     voieD_f[voieD_f[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["f"]) / poids_total_plus
-  )
-  
-   # CAS 2 : - écart-type
-  poids_modifies_moins <- poids_base
-  poids_modifies_moins[v] <- poids_base[v] - stds[v]
-  poids_modifies_moins[autres_voies] <- poids_base[autres_voies] + (stds[v] / length(autres_voies))
-  poids_total_moins <- sum(poids_modifies_moins)
-
-  Sensi_Diffusion[[paste0(v, "_moins")]] <- as.numeric(
-    (voieD_a[voieD_a[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["a"] +
-     voieD_b[voieD_b[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["b"] +
-     voieD_c[voieD_c[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["c"] +
-     voieD_d[voieD_d[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["d"] +
-     voieD_e[voieD_e[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["e"] +
-     voieD_f[voieD_f[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["f"]) / poids_total_moins
-  )
-}
-```
-
-### Box plot
-
-```{r}
-# On prend que 3 districts donc 3 box plot 
-df_graphique_D <- Sensi_Diffusion %>%
-  pivot_longer(cols = -district, names_to = "Scenario_Sensibilite", values_to = "Score")
-
-ggplot(df_graphique_D, aes(x = reorder(district, -Score, FUN = median), y = Score)) +
-  geom_boxplot(fill = "aquamarine3", color = "darkgreen",outlier.shape = NA) +
-  labs( title = paste("Analyse de sensibilité - Diffusion depuis :", district_cible),
-    subtitle = "Variabilité du risque vers les 229 destinations (± SD)", x = "Districts de destination",
-    y = "Score de risque") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6))
-```
-
-```{r}
-## Diffusion 
-### Cartes 
-library(dplyr); library(tidyr); library(ggplot2)
-
-# petit clean 
-voieD_a[[2]] <- gsub("^X", "", as.character(voieD_a[[2]]))
-voieD_b[[2]] <- gsub("^X", "", as.character(voieD_b[[2]]))
-voieD_c[[2]] <- gsub("^X", "", as.character(voieD_c[[2]]))
-voieD_d[[2]] <- gsub("^X", "", as.character(voieD_d[[2]]))
-voieD_e[[2]] <- gsub("^X", "", as.character(voieD_e[[2]]))
-voieD_f[[2]] <- gsub("^X", "", as.character(voieD_f[[2]]))
-
-poids_base <- resultats_D["moyenne", ]
-stds       <- resultats_D["sd", ]
-
-district_cible <- "52140"
-
-noms_colonnes_propres <- gsub("^X", "", colnames(voieD_a)[-c(1, 2)])
-Sensi_Diffusion <- data.frame(district = noms_colonnes_propres)
-voies <- c("a", "b", "c", "d", "e", "f")
-
-for (v in voies) {
-
-  # CAS 1 : + écart-type
-  poids_modifies_plus <- poids_base
-  poids_modifies_plus[v] <- poids_base[v] + stds[v]
-  autres_voies <- setdiff(voies, v)
-  poids_modifies_plus[autres_voies] <- poids_base[autres_voies] - (stds[v] / length(autres_voies))
-  poids_total_plus <- sum(poids_modifies_plus)
-
-  Sensi_Diffusion[[paste0(v, "_plus")]] <- as.numeric(
-    (voieD_a[voieD_a[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["a"] +
-     voieD_b[voieD_b[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["b"] +
-     voieD_c[voieD_c[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["c"] +
-     voieD_d[voieD_d[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["d"] +
-     voieD_e[voieD_e[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["e"] +
-     voieD_f[voieD_f[[2]] == district_cible, -c(1, 2)] * poids_modifies_plus["f"]) / poids_total_plus
-  )
-
-  # CAS 2 : - écart-type
-  poids_modifies_moins <- poids_base
-  poids_modifies_moins[v] <- poids_base[v] - stds[v]
-  poids_modifies_moins[autres_voies] <- poids_base[autres_voies] + (stds[v] / length(autres_voies))
-  poids_total_moins <- sum(poids_modifies_moins)
-
-  Sensi_Diffusion[[paste0(v, "_moins")]] <- as.numeric(
-    (voieD_a[voieD_a[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["a"] +
-     voieD_b[voieD_b[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["b"] +
-     voieD_c[voieD_c[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["c"] +
-     voieD_d[voieD_d[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["d"] +
-     voieD_e[voieD_e[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["e"] +
-     voieD_f[voieD_f[[2]] == district_cible, -c(1, 2)] * poids_modifies_moins["f"]) / poids_total_moins
-  )
-}
-
-### Box plot
-df_graphique_D <- Sensi_Diffusion %>%
-  pivot_longer(cols = -district, names_to = "Scenario_Sensibilite", values_to = "Score")
-
-# Score de base depuis district_cible (mêmes fichiers, poids de base)
-scores_base_D <- as.numeric(
-  (voieD_a[voieD_a[[2]] == district_cible, -c(1, 2)] * poids_base["a"] +
-   voieD_b[voieD_b[[2]] == district_cible, -c(1, 2)] * poids_base["b"] +
-   voieD_c[voieD_c[[2]] == district_cible, -c(1, 2)] * poids_base["c"] +
-   voieD_d[voieD_d[[2]] == district_cible, -c(1, 2)] * poids_base["d"] +
-   voieD_e[voieD_e[[2]] == district_cible, -c(1, 2)] * poids_base["e"] +
-   voieD_f[voieD_f[[2]] == district_cible, -c(1, 2)] * poids_base["f"]) / sum(poids_base)
-)
-
-# Top 20 destinations de base
-top20_base_D <- data.frame(district = noms_colonnes_propres, score = scores_base_D) %>%
-  arrange(desc(score)) %>%
-  slice(1:20) %>%
-  pull(district)
-
-# Ajout colonne est_top20
-df_graphique_D <- df_graphique_D %>%
-  mutate(est_top20 = district %in% top20_base_D)
-
-# Box plot coloré
-ggplot(df_graphique_D, aes(x = reorder(district, -Score, FUN = median), y = Score, fill = est_top20)) +
-  geom_boxplot(outlier.shape = NA) +
-  scale_fill_manual(values = c("FALSE" = "aquamarine3", "TRUE" = "orange"),
-                    labels = c("FALSE" = "Autres districts", "TRUE" = "20 districts les plus à risque")) +
-  labs(title = paste("Analyse de sensibilité - Diffusion depuis :", district_cible), subtitle = "Variabilité du risque vers les 229 destinations (± SD)", x = "Districts de destination", y = "Score de risque", fill = "Classement initial") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6), legend.position = c(0.98, 0.98), legend.justification = c("right", "top"))
-
-# Tableau rang_min / rang_max / toujours_top20 / rang_initial
-rang_initial_D <- data.frame(district     = noms_colonnes_propres, rang_initial = rank(-scores_base_D, ties.method = "min")) %>%
-  filter(district %in% top20_base_D)
-
-rangs_D <- df_graphique_D %>%
-  group_by(Scenario_Sensibilite) %>%
-  mutate(rang = rank(-Score, ties.method = "min")) %>%
-  ungroup() %>%
-  filter(district %in% top20_base_D) %>%
-  group_by(district) %>%
-  summarise(rang_min = min(rang), rang_max = max(rang), toujours_top20 = all(rang <= 20)) %>%
-  left_join(rang_initial_D, by = "district") %>%
-  arrange(rang_initial)
-
-print(rangs_D)
-```
-
-# Carte de risque final + prédisposition des districts
+## Introduction
 
 ```{r}
 # D'abord on s'occupe de découper nos carte en qualitatif 
@@ -1066,8 +558,6 @@ table(Risk_introduction$risque_final_s1, useNA = "always")
 table(Risk_introduction$risque_final_s2, useNA = "always")
 ```
 
-/
-
 ```{r}
 #--------
 # Export
@@ -1075,7 +565,7 @@ table(Risk_introduction$risque_final_s2, useNA = "always")
 st_write(Risk_introduction, "risk_introduction_final_qualitatif.shp")
 ```
 
-/ \## Diffusion
+## Diffusion
 
 ```{r}
 niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
@@ -1194,7 +684,7 @@ verifier_correspondance(voieD_e, "Ferme CV")
 verifier_correspondance(voieD_f, "Abattoirs CV")
 ```
 
-### Visu de toutes les cartes de diffusion
+## Final visualisation
 
 ```{r}
 #-------------------------------------------------------
@@ -1259,425 +749,4 @@ ggplot(map_data %>% filter(district_i %in% quelques_districts)) +
    scale_fill_manual(values = c("Very low"="#2c7bb6","Low"="#abd9e9", "Medium"="#ffffbf","High"="#fdae61","Very high"="#d7191c","Self"="grey85")) +
    theme_void(base_size = 8) +
    theme(legend.position = "bottom")
-```
-
-# Validation des cartes
-
-## Scénario 1
-
-```{r}
-#-------------------------------------------------------
-# Graphique : comparaison des proportions de risque entre les 6 premiers foyers et tous les districts
-#-------------------------------------------------------
-library(ggplot2)
-library(sf)
-library(dplyr)
-
-var_risque <- "risque_final_s1" 
-foyers_shp <- st_read("/Users/admin/Documents/Qjis stage M2/6 premiers cas 2023 DNC.shp")
-Risk_introduction <- st_make_valid(Risk_introduction) # Car géométrie avec bords qui se croisent, donc on force
-foyers_shp <- st_make_valid(foyers_shp)
-
-foyers_shp <- st_transform(foyers_shp, st_crs(Risk_introduction)) # Verif avant la jointure, si même système de coordonnées 
- 
-# Jointure spatiale 
-foyers_avec_district <- st_join(foyers_shp, Risk_introduction[, "SIG_CD"], join = st_within)
-foyers_ids <- foyers_avec_district$SIG_CD # Récup ID des districts concernés
-
-# Ordre des catégories qualitatives (pour garder le même ordre partout)
-niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
-
-# Proportion pour TOUS les districts
-prop_tous <- table(factor(Risk_introduction[[var_risque]], levels = niveaux))
-prop_tous <- prop_tous / sum(prop_tous)
-
-# Proportion pour les 6 foyers
-# RMQ : foyers comptés individuellement donc, même si deux foyers tombent dans un même district, ça compte comme 2 
-foyers_avec_risque <- foyers_avec_district %>%
-  st_drop_geometry() %>%
-  left_join(st_drop_geometry(Risk_introduction)[, c("SIG_CD", var_risque)], by = "SIG_CD")
- 
-prop_foyers <- table(factor(foyers_avec_risque[[var_risque]], levels = niveaux))
-prop_foyers <- prop_foyers / sum(prop_foyers)
- 
-# regroupement dans un seul tableau
-df_plot <- data.frame(categorie  = rep(niveaux, times = 2),
-  proportion = c(as.numeric(prop_foyers), as.numeric(prop_tous)),
-  groupe     = rep(c("6 premiers foyers", "Tous les districts"), each = length(niveaux))
-)
-
-# force à garder l'ordre logique des catégories dans la légende
-df_plot$categorie <- factor(df_plot$categorie, levels = niveaux)
-
-# Graphique
-ggplot(df_plot, aes(x = groupe, y = proportion, fill = categorie)) +
-  geom_col(width = 0.6) +
-  scale_fill_manual(values = c("Very low"="#F5EAEA","Low"="#E6CACA", "Medium"="#CE9999","High"="#A24D4D","Very high"="#512727")) +
-  labs(x = "", y = "Proportion de districts", fill = "Niveau de risque",
-    title = "Comparaison des niveaux de risque : Introduction scénario 1") +
-  theme_minimal(base_size = 13)
-
-```
-
-## Scénario 2
-
-```{r}
-#-------------------------------------------------------
-# Graphique : comparaison des proportions de risque entre les 6 premiers foyers et tous les districts
-#-------------------------------------------------------
-library(ggplot2)
-library(sf)
-library(dplyr)
-
-var_risque2 <- "risque_final_s2" 
-foyers_shp <- st_read("/Users/admin/Documents/Qjis stage M2/6 premiers cas 2023 DNC.shp")
-Risk_introduction <- st_make_valid(Risk_introduction) # Car géométrie avec bords qui se croisent, donc on force
-foyers_shp <- st_make_valid(foyers_shp)
-
-foyers_shp <- st_transform(foyers_shp, st_crs(Risk_introduction)) # Verif avant la jointure, si même système de coordonnées 
- 
-# Jointure spatiale 
-foyers_avec_district <- st_join(foyers_shp, Risk_introduction[, "SIG_CD"], join = st_within)
-foyers_ids <- foyers_avec_district$SIG_CD # Récup ID des districts concernés
-
-# Ordre des catégories qualitatives (pour garder le même ordre partout)
-niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
-
-# Proportion pour TOUS les districts
-prop_tous2 <- table(factor(Risk_introduction[[var_risque2]], levels = niveaux))
-prop_tous2 <- prop_tous2 / sum(prop_tous2)
-
-# Proportion pour les 6 foyers
-# RMQ : foyers comptés individuellement donc, même si deux foyers tombent dans un même district, ça compte comme 2 
-foyers_avec_risque <- foyers_avec_district %>%
-  st_drop_geometry() %>%
-  left_join(st_drop_geometry(Risk_introduction)[, c("SIG_CD", var_risque2)], by = "SIG_CD")
- 
-prop_foyers2 <- table(factor(foyers_avec_risque[[var_risque2]], levels = niveaux))
-prop_foyers2 <- prop_foyers2 / sum(prop_foyers2)
- 
-# regroupement dans un seul tableau
-df_plot <- data.frame(categorie  = rep(niveaux, times = 2),
-  proportion = c(as.numeric(prop_foyers2), as.numeric(prop_tous2)),
-  groupe     = rep(c("6 premiers foyers", "Tous les districts"), each = length(niveaux))
-)
-
-# force à garder l'ordre logique des catégories dans la légende
-df_plot$categorie <- factor(df_plot$categorie, levels = niveaux)
-
-# Graphique
-ggplot(df_plot, aes(x = groupe, y = proportion, fill = categorie)) +
-  geom_col(width = 0.6) +
-  scale_fill_manual(values = c("Very low"="#F5EAEA","Low"="#E6CACA", "Medium"="#CE9999","High"="#A24D4D","Very high"="#512727")) +
-  labs(x = "", y = "Proportion de districts", fill = "Niveau de risque",
-    title = "Comparaison des niveaux de risque : Introduction scénario 2") +
-  theme_minimal(base_size = 13)
-
-ggplot(df_plot, aes(x = groupe, y = proportion, fill = categorie)) +
-  geom_col(width = 0.6) +
-  scale_fill_manual(values = c("Très faible"="#F5EAEA","Faible"="#E6CACA", "Modéré"="#CE9999","Très élevé"="#A24D4D","Très elevé"="#512727")) +
-  labs(x = "", y = "Proportion de districts", fill = "Niveau de risque",
-    title = "Comparaison des niveaux de risque : Introduction scénario 2") +
-  theme_minimal(base_size = 13)
-```
-
-# Test de permutation
-
-## Scénario 1
-
-```{r}
-# Transformation des catégories qualitatives en notes 1 à 5
-#    (Very low = 1, Low = 2, Medium = 3, High = 4, Very high = 5)
-Risk_introduction$risque_num <- as.numeric(factor( Risk_introduction[[var_risque]], levels = niveaux))
-foyers_avec_risque$risque_num <- as.numeric(factor(foyers_avec_risque[[var_risque]], levels = niveaux))
- 
-# Moyenne réelle observée pour nos 6 foyers
-moyenne_observee <- mean(foyers_avec_risque$risque_num, na.rm = TRUE)
-moyenne_observee
- 
-# On simule 1000 fois "6 foyers tombés au hasard"
-n_simulations <- 1000
-n_foyers <- nrow(foyers_avec_risque)  # normalement 6
- 
-set.seed(123)  # pour que le résultat soit reproductible -> Fixe la boucle aléatoire pour que le résultat aléatoire soit toujours le même
-moyennes_aleatoires <- numeric(n_simulations)
- 
-for (i in 1:n_simulations) {
-  # on tire au hasard n_foyers districts parmi tous les districts
-  tirage <- sample(Risk_introduction$risque_num, size = n_foyers, replace = TRUE)
-  moyennes_aleatoires[i] <- mean(tirage, na.rm = TRUE)
-}
- 
-# Histogramme des 1000 moyennes aléatoires + notre moyenne observée
-df_permutation <- data.frame(moyenne = moyennes_aleatoires)
-
-df_permutation$moyenne_arrondie <- round(df_permutation$moyenne, 4) # arrondissement à 4 décimale pour gagner en lisibilité 
-ggplot(df_permutation, aes(x = moyenne_arrondie)) +
-  geom_bar(fill = "#A6BCAA", color = "white") +
-  geom_vline(xintercept = moyenne_observee, color = "#CB4850", linetype = "dashed", linewidth = 1) +
-  annotate("text", x = moyenne_observee, y = Inf, label = paste0("Moyenne = ", round(moyenne_observee, 2), "\np-value = ", round(p_value, 3)), vjust = 1.3, hjust = -0.05, size = 4) +
-  labs(x = "Moyenne du niveau de risque", y = "Nombre de simulations",
-       title = "Test de permutation : scénario 1") +
-  theme_minimal(base_size = 13)
- 
-# p-value : proportion de simulations aussi extrêmes (ou plus) que notre observation. Ici on teste si nos foyers sont dans des zones de risque PLUS ÉLEVÉ que le hasard, donc on regarde combien de simulations ont une moyenne >= à la nôtre.
-p_value <- mean(moyennes_aleatoires >= moyenne_observee)
-p_value
-```
-
-## Scénario 2
-
-```{r}
-# On reconstruit foyers_avec_risque_s2 depuis zéro, avec un nom dédié, car s'écrase avant
-foyers_avec_risque_s2 <- foyers_avec_district %>%
-  st_drop_geometry() %>%
-  left_join(st_drop_geometry(Risk_introduction)[, c("SIG_CD", var_risque2)], by = "SIG_CD")
-
-#Transformer les catégories qualitatives en notes numériques 1 à 5
-Risk_introduction$risque_num_s2 <- as.numeric(factor(Risk_introduction[[var_risque2]], levels = niveaux))
-foyers_avec_risque_s2$risque_num_s2 <- as.numeric(factor(foyers_avec_risque_s2[[var_risque2]], levels = niveaux))
- 
-# 2) Moyenne réelle observée pour nos 6 foyers (scénario 2)
-moyenne_observee2 <- mean(foyers_avec_risque_s2$risque_num_s2, na.rm = TRUE)
-moyenne_observee2
- 
-# 3) On simule 1000 fois "6 foyers tombés au hasard" (scénario 2)
-n_simulations <- 1000
-n_foyers <- nrow(foyers_avec_risque_s2)  # normalement 6
- 
-set.seed(123)
-moyennes_aleatoires2 <- numeric(n_simulations)
- 
-for (i in 1:n_simulations) {
-  tirage <- sample(Risk_introduction$risque_num_s2, size = n_foyers, replace = TRUE)
-  moyennes_aleatoires2[i] <- mean(tirage, na.rm = TRUE)
-}
- 
-# 4) Histogramme des 1000 moyennes aléatoires + notre moyenne observée
-df_permutation2 <- data.frame(moyenne = moyennes_aleatoires2)
-p_value2 <- mean(moyennes_aleatoires2 >= moyenne_observee2)
-
-## graph 
-df_permutation2$moyenne_arrondie <- round(df_permutation2$moyenne, 4) # arrondissement à 4 décimale pour gagner en lisibilité 
-
-ggplot(df_permutation2, aes(x = moyenne_arrondie)) +
-  geom_bar(fill = "#A6BCAA", color = "white") +
-  geom_vline(xintercept = moyenne_observee2, color = "#CB4850", linetype = "dashed", linewidth = 1) +
-  annotate("text", x = moyenne_observee2, y = Inf, label = paste0("Moyenne = ", round(moyenne_observee2, 2), "\np-value = ", round(p_value2, 3)), vjust = 1.3, hjust = -0.05, size = 4) +
-  labs(x = "Moyenne du niveau de risque", y = "Nombre de simulations",
-       title = "Test de permutation : scénario 2") +
-  theme_minimal(base_size = 13)
-  theme_minimal(base_size = 13)
-```
-
-# Test de permutation 2
-
-## Scénario 1
-
-```{r}
-library(sf); library(dplyr); library(ggplot2)
-
-# Paramètre scénario 1
-var_risque <- "risque_final_s1"
-niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
-niveaux_a_risque <- c("Medium", "High", "Very high") # definition du seuil
-
-foyers_shp <- st_read("/Users/admin/Documents/Qjis stage M2/6 premiers cas 2023 DNC.shp")
-Risk_introduction <- st_make_valid(Risk_introduction)
-foyers_shp <- st_make_valid(foyers_shp)
-foyers_shp <- st_transform(foyers_shp, st_crs(Risk_introduction))
-
-foyers_avec_district <- st_join(foyers_shp, Risk_introduction[, "SIG_CD"], join = st_within) # Jointure spatiale
-
-foyers_avec_risque <- foyers_avec_district %>%
-  st_drop_geometry() %>%
-  left_join(st_drop_geometry(Risk_introduction)[, c("SIG_CD", var_risque)], by = "SIG_CD")
-
-# Données réelles 
-nb_risque_observe <- sum(foyers_avec_risque[[var_risque]] %in% niveaux_a_risque)
-nb_risque_observe
-
-# Simulation : 1000 tirages de 6 districts au hasard 
-n_simulations <- 1000
-n_foyers <- nrow(foyers_avec_risque)
-set.seed(123) # Pour faire en sorte que les tirages soient les mêmes si le code est relancé
-nb_risque_aleatoire <- numeric(n_simulations)  # Pour que r stocke les résultats des simulations
-
-for (i in 1:n_simulations) {
-  tirage <- sample(Risk_introduction[[var_risque]], size = n_foyers, replace = TRUE) # tire au hazard le nombre de n_foyer (donc 6) avec remise (district peut etre tiré sur plusieurs tirages)
-  nb_risque_aleatoire[i] <- sum(tirage %in% niveaux_a_risque) # compte le nombre de distrcits "à risque" et stocke
-}
-
-df_permutation <- data.frame(nb_risque = nb_risque_aleatoire)
-p_value <- mean(nb_risque_aleatoire >= nb_risque_observe)
-p_value
-
-# Visualisation
-ggplot(df_permutation, aes(x = nb_risque)) +
-  geom_bar(fill = "#A6BCAA", color = "white") +
-  geom_vline(xintercept = nb_risque_observe, color = "#CB4850", linetype = "dashed", linewidth = 1) +
-  annotate("text", x = nb_risque_observe, y = Inf, label = paste0("n = ", nb_risque_observe, "\np-value = ", round(p_value, 3)), vjust = 1.3, hjust = -0.05, size = 4) +
-  scale_x_continuous(breaks = 0:n_foyers) +
-  labs(x = "Number of outbreaks in at-risk districts (≥ Medium)", y = "Number of draws",
-       title = "Scenario 1") +
-  theme_minimal(base_size = 13)
-```
-
-## Scénario 2
-
-```{r}
-library(sf); library(dplyr); library(ggplot2)
-
-# Paramètres scénario 2
-var_risque_s2 <- "risque_final_s2"
-niveaux_s2 <- c("Very low", "Low", "Medium", "High", "Very high")
-niveaux_a_risque_s2 <- c("Medium", "High", "Very high")
-
-foyers_shp_s2 <- st_read("/Users/admin/Documents/Qjis stage M2/6 premiers cas 2023 DNC.shp")
-Risk_introduction_s2 <- st_make_valid(Risk_introduction)
-foyers_shp_s2 <- st_make_valid(foyers_shp_s2)
-foyers_shp_s2 <- st_transform(foyers_shp_s2, st_crs(Risk_introduction_s2))
-
-foyers_avec_district_s2 <- st_join(foyers_shp_s2, Risk_introduction_s2[, "SIG_CD"], join = st_within) # jointure spatiale
-
-foyers_avec_risque_s2 <- foyers_avec_district_s2 %>%
-  st_drop_geometry() %>%
-  left_join(st_drop_geometry(Risk_introduction_s2)[, c("SIG_CD", var_risque_s2)], by = "SIG_CD")
-
-# Données réelles 
-nb_risque_observe_s2 <- sum(foyers_avec_risque_s2[[var_risque_s2]] %in% niveaux_a_risque_s2)
-nb_risque_observe_s2
-
-# Simulation : 1000 tirages de 6 districts au hasard 
-n_simulations_s2 <- 1000
-n_foyers_s2 <- nrow(foyers_avec_risque_s2)  # normalement 6
-set.seed(123)
-nb_risque_aleatoire_s2 <- numeric(n_simulations_s2)
-
-for (i in 1:n_simulations_s2) {
-  tirage_s2 <- sample(Risk_introduction_s2[[var_risque_s2]], size = n_foyers_s2, replace = TRUE)
-  nb_risque_aleatoire_s2[i] <- sum(tirage_s2 %in% niveaux_a_risque_s2)
-}
-
-df_permutation_s2 <- data.frame(nb_risque = nb_risque_aleatoire_s2)
-p_value_s2 <- mean(nb_risque_aleatoire_s2 >= nb_risque_observe_s2)
-p_value_s2
-
-# Visualisation
-ggplot(df_permutation_s2, aes(x = nb_risque)) +
-  geom_bar(fill = "#A6BCAA", color = "white") +
-  geom_vline(xintercept = nb_risque_observe_s2, color = "#CB4850", linetype = "dashed", linewidth = 1) +
-  annotate("text", x = nb_risque_observe_s2, y = Inf, label = paste0("n = ", nb_risque_observe_s2, "\np-value = ", round(p_value_s2, 3)), vjust = 1.3, hjust = -0.05, size = 4) +
-  scale_x_continuous(breaks = 0:n_foyers_s2) +
-  labs(x = "Number of outbreaks in at-risk districts (≥ Medium)", y = "Number of draws",
-       title = "Scénario 2") +
-  theme_minimal(base_size = 13)
-```
-
-#------------------------------- \# figures \## histo
-
-```{r}
-filter(x > 0), aes(x = x))
-
-farmBV_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_farm_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport between farms") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt") 
-
-FarmCV_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_farm_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Horse transport between farms") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Market_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_market_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport linked to markets") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Cattle_slaughter_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_slaughter_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport to slaughterhouses") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Horse_slaughter_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_slaughter_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Horse transport to slaughterhouses") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Vecteurs_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(shortdist_vect_norm[, -1])))), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Short-range vector diffusion") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-# Panel 
-(farmBV_norm | FarmCV_norm | Market_norm) / (Cattle_slaughter_norm | Horse_slaughter_norm | Vecteurs_norm)
-
-
-#---------------
-# Sans les 0 
-#---------------
-
-farmBV_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_farm_norm[, -1])))) %>%
-                        filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport between farms") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt") 
-
-FarmCV_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_farm_norm[, -1]))))%>%
-                        filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Horse transport between farms") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Market_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_market_norm[, -1])))) %>% 
-         filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport linked to markets") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Cattle_slaughter_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(gravity_slaughter_norm[, -1])))) %>% 
-         filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Cattle transport to slaughterhouses") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Horse_slaughter_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_slaughter_norm[, -1])))) %>% 
-         filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Horse transport to slaughterhouses") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-Vecteurs_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(shortdist_vect_norm[, -1])))) %>% 
-         filter(x > 0), aes(x = x)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  labs(title = "Short-range vector diffusion") +
-  theme_minimal() +
-  theme(plot.title = element_text(size = 9)) +
-  scale_y_continuous(trans = "sqrt")  
-
-# Panel 
-(farmBV_norm | FarmCV_norm | Market_norm) / (Cattle_slaughter_norm | Horse_slaughter_norm | Vecteurs_norm)
-
 ```
