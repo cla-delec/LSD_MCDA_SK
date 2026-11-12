@@ -564,152 +564,6 @@ trouver_districts_risque_max <- function(Risk_spread_df, districts_sf, n_top = 2
 resume <- trouver_districts_risque_max(Risk_spread_df, districts, n_top = 2)
 ```
 
-### Box plot
-
-```{r}
-# Intro scénario 1 
-donnees1 <- data.frame(
-  voie1   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e"),
-  valeur1 = c(5, 90, 10, 70, 10, 1,   35, 2,50,20,30,50,   15, 1,10,15,20,20,   45, 2,30,5,35,29,   0, 5,0,0,5,0)
-)
-
-ggplot(donnees1, aes(x = voie1, y = valeur1, fill = voie1)) +
-  geom_boxplot() +
-  scale_fill_manual(values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1", "d" = "cornflowerblue", "e" = "plum2"),
-                    labels = c("a" = "(a) Import of cattle", "b" = "(b) Stomoxys transported by wind from China", "c" = "(c) Stomoxys transported by wind from Japan", "d" = "(d) Stomoxys transported by wind from North Korea ", "e" = "(e) Import of horses")) +
-  labs(title = "Introduction - Scenario 1", x = "Risk pathway", y = "Weight")
-
-# Intro scénario 2 
-
-donnees2 <- data.frame(
-  voie2   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e"),
-  valeur2 = c(5, 90,10,70,10,1,  40, 3,55,25,50,74,   5, 0,0,0,0,5,   50, 2,35,5,35,20,   0, 5,0,0,5,0)
-)
-
-ggplot(donnees2, aes(x = voie2, y = valeur2, fill=voie2)) +
-  geom_boxplot() +
-  scale_fill_manual(values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1", "d" = "cornflowerblue", "e" = "plum2"),
-                    labels = c("a" = "(a) Import of cattle", "b" = "(b) Stomoxys transported by wind from China", "c" = "(c) Stomoxys transported by wind from Japan", "d" = "(d) Stomoxys transported by wind from North Korea ", "e" = "(e) Import of horses")) +
-  labs(title = "Introduction - Scenario 2", x = "Risk pathway", y = "Weight")
-
-# Diffusion 
-
-library(ggplot2)
-donneesD <- data.frame(
-  voieD   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e", "f","f","f","f","f","f"),
-  valeurD = c(40, 30,30,50,20,30,  40, 30,20,20,20,20,   5, 15,10,20,30,5,   10, 20,40,10,20,45,   5, 3,0,0,5,0,  0,2,0,0,5,0)
-)
-
-ggplot(donneesD, aes(x = voieD, y = valeurD, fill = voieD)) +
-  geom_boxplot() +
-  scale_fill_manual(values = c("a" = "orchid4", "b" = "thistle3", "c" = "bisque2", "d" = "lightcyan2", "e" = "rosybrown","f"="burlywood1"),
-                    labels = c("a" = "(a) Transport between cattle farms", "b" = "(b) Transport linked with markets", "c" = "(c) Transport of cattle to slaughter house", "d" = "(d) Stomoxys by flight", "e" = "(e) Transport between horses farms", "f" = "(f) Transport of horses to slaughter house")) +
-  labs(title = "Diffusion", y = "Weight")
-
-#-------------
-### VERSION FR
-#-------------
-
-# Intro scénario 1 
-donnees1 <- data.frame(
-  voie1   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e"),
-  valeur1 = c(5, 90, 10, 70, 10, 1,   35, 2,50,20,30,50,   15, 1,10,15,20,20,   45, 2,30,5,35,29,   0, 5,0,0,5,0)
-)
-
-ggplot(donnees1, aes(x = voie1, y = valeur1, fill = voie1)) +
-  geom_boxplot() +
-  scale_fill_manual(
-    values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1",
-               "d" = "cornflowerblue", "e" = "plum2"),
-    labels = c("a" = "(a) Importation de bovins", "b" = "(b) Stomoxes transportés par le vent en provenance de la Chine", "c" = "(c) Stomoxes transportés par le vent en provenance du Japon", "d" = "(d) Stomoxes transportés par le vent en provenance de la Corée du Nord", "e" = "(e) Importation de chevaux")) +
-  labs( title = "Introduction – Scénario 1", x = "Voie de risque", y = "Poids")
-
-# Intro scénario 2
-
-donnees2 <- data.frame(
-  voie2   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e"),
-  valeur2 = c(5, 90,10,70,10,1,  40, 3,55,25,50,74,   5, 0,0,0,0,5,   50, 2,35,5,35,20,   0, 5,0,0,5,0)
-)
-
-ggplot(donnees2, aes(x = voie2, y = valeur2, fill = voie2)) +
-  geom_boxplot() +
-  scale_fill_manual(
-    values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1",
-               "d" = "cornflowerblue", "e" = "plum2"),
-    labels = c("a" = "(a) Importation de bovins", "b" = "(b) Stomoxes transportés par le vent en provenance de la Chine", "c" = "(c) Stomoxes transportés par le vent en provenance du Japon", "d" = "(d) Stomoxes transportés par le vent en provenance de la Corée du Nord", "e" = "(e) Importation de chevaux")) +
-  labs( title = "Introduction – Scénario 2", x = "Voie de risque", y = "Poids")
-
-# Diffusion
-
-library(ggplot2)
-
-donneesD <- data.frame(
-  voieD   = c("a","a","a","a","a","a","b","b","b","b","b","b","c","c","c","c","c","c","d","d","d","d","d","d", "e","e","e","e","e","e", "f","f","f","f","f","f"),
-  valeurD = c(40, 30,30,50,20,30,  40, 30,20,20,20,20,   5, 15,10,20,30,5,   10, 20,40,10,20,45,   5, 3,0,0,5,0,  0,2,0,0,5,0)
-)
-
-ggplot(donneesD, aes(x = voieD, y = valeurD, fill = voieD)) +
-  geom_boxplot() +
-  scale_fill_manual(
-    values = c("a" = "orchid4", "b" = "thistle3", "c" = "bisque2", "d" = "lightcyan2", "e" = "rosybrown", "f" = "burlywood1"),
-    labels = c("a" = "(a) Transport de bovins entre les fermes", "b" = "(b) Transport lié aux marchés de bovins", "c" = "(c) Transport de bovins vers les abattoirs", "d" = "(d) Dispersion de Stomoxes par vol à courte distance", "e" = "(e) Transport de chevaux entre les fermes", "f" = "(f) Transport de chevaux vers les abattoirs")) +
-  labs(title = "Diffusion", x = "Voie de risque", y = "Poids")
-```
-
-## Box plot pondéré
-
-```{r}
-# Scénario 1 
-# Moyenne pondérée
-df_moyennes1 <- data.frame(voie1 = colnames(resultats_Is1), valeur_stat = resultats_Is1["moyenne", ], type = "Moyenne pondérée par l'incertitude")
-
-# Médiane brute
-df_medianes1 <- aggregate(valeur1 ~ voie1, data = donnees1, FUN = median)
-names(df_medianes1)[2] <- "valeur_stat"
-df_medianes1$type <- "Médiane"
-
-# Fusion des deux
-df_stats1 <- rbind(df_moyennes1, df_medianes1)
-
-ggplot(donnees1, aes(x = voie1, y = valeur1, fill = voie1)) +
-  geom_boxplot(fatten = NULL) +  # on retire le trait médian par défaut
-  geom_segment(data = df_stats1, aes(x = as.numeric(factor(voie1)) - 0.375, xend = as.numeric(factor(voie1)) + 0.375, y = valeur_stat, yend = valeur_stat, color = type), linewidth = 1, inherit.aes = FALSE) +
-  scale_color_manual(name = "Statistique", values = c("Médiane" = "black", "Moyenne pondérée par l'incertitude" = "red")) +
-  scale_fill_manual(values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1", "d" = "cornflowerblue", "e" = "plum2"),
-                    labels = c("a" = "(a) Importation de bovins", "b" = "(b) Stomoxes transportés par le vent en provenance de la Chine", "c" = "(c) Stomoxes transportés par le vent en provenance du Japon", "d" = "(d) Stomoxes transportés par le vent en provenance de la Corée du Nord", "e" = "(e) Importation de chevaux")) +
-  labs(title = "Introduction – Scénario 1", x = "Voie de risque", y = "Poids")
-
-# Scénario 2
-df_moyennes2 <- data.frame(voie2 = colnames(resultats_Is2), valeur_stat = resultats_Is2["moyenne", ], type = "Moyenne pondérée par l'incertitude")
-df_medianes2 <- aggregate(valeur2 ~ voie2, data = donnees2, FUN = median)
-names(df_medianes2)[2] <- "valeur_stat"
-df_medianes2$type <- "Médiane"
-df_stats2 <- rbind(df_moyennes2, df_medianes2)
-
-ggplot(donnees2, aes(x = voie2, y = valeur2, fill = voie2)) +
-  geom_boxplot(fatten = NULL) +
-  geom_segment(data = df_stats2, aes(x = as.numeric(factor(voie2)) - 0.375, xend = as.numeric(factor(voie2)) + 0.375, y = valeur_stat, yend = valeur_stat, color = type), linewidth = 1, inherit.aes = FALSE) +
-  scale_color_manual(name = "Statistique", values = c("Médiane" = "black", "Moyenne pondérée par l'incertitude" = "red")) +
-  scale_fill_manual(values = c("a" = "mediumpurple2", "b" = "skyblue1", "c" = "slategray1", "d" = "cornflowerblue", "e" = "plum2"),
-                    labels = c("a" = "(a) Importation de bovins", "b" = "(b) Stomoxes transportés par le vent en provenance de la Chine", "c" = "(c) Stomoxes transportés par le vent en provenance du Japon", "d" = "(d) Stomoxes transportés par le vent en provenance de la Corée du Nord", "e" = "(e) Importation de chevaux")) +
-  labs(title = "Introduction – Scénario 2", x = "Voie de risque", y = "Poids")
-
-# Diffusion
-df_moyennesD <- data.frame(voieD = colnames(resultats_D), valeur_stat = resultats_D["moyenne", ], type = "Moyenne pondérée par l'incertitude")
-df_medianesD <- aggregate(valeurD ~ voieD, data = donneesD, FUN = median)
-names(df_medianesD)[2] <- "valeur_stat"
-df_medianesD$type <- "Médiane"
-df_statsD <- rbind(df_moyennesD, df_medianesD)
-
-ggplot(donneesD, aes(x = voieD, y = valeurD, fill = voieD)) +
-  geom_boxplot(fatten = NULL) +
-  geom_segment(data = df_statsD, aes(x = as.numeric(factor(voieD)) - 0.375, xend = as.numeric(factor(voieD)) + 0.375, y = valeur_stat, yend = valeur_stat, color = type), linewidth = 1, inherit.aes = FALSE) +
-  scale_color_manual(name = "Statistique", values = c("Médiane" = "black", "Moyenne pondérée par l'incertitude" = "red")) +
-  scale_fill_manual(values = c("a" = "orchid4", "b" = "thistle3", "c" = "bisque2", "d" = "lightcyan2", "e" = "rosybrown", "f" = "burlywood1"),
-                    labels = c("a" = "(a) Transport de bovins entre les fermes", "b" = "(b) Transport lié aux marchés de bovins", "c" = "(c) Transport de bovins vers les abattoirs", "d" = "(d) Dispersion de Stomoxes par vol à courte distance", "e" = "(e) Transport de chevaux entre les fermes", "f" = "(f) Transport de chevaux vers les abattoirs")) +
-  labs(title = "Diffusion", x = "Voie de risque", y = "Poids")
-```
-
 # Analyse de sensibilité
 
 Refaire les les cartes de risques Avec Std dev diff à chaque fois, puis comparer tout en box plot
@@ -719,7 +573,6 @@ Refaire les les cartes de risques Avec Std dev diff à chaque fois, puis compare
 ### Cartes
 
 ```{r}
-library(dplyr); library(tidyr); library(ggplot2)
 
 # recup des données
 poids_base <- resultats_Is1["moyenne", ]
@@ -1828,15 +1681,3 @@ Vecteurs_norm <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(shortdist_
 (farmBV_norm | FarmCV_norm | Market_norm) / (Cattle_slaughter_norm | Horse_slaughter_norm | Vecteurs_norm)
 
 ```
-
-## matrices
-
-\`\`\`{r} \# Martrice library(tidyverse) \# pour les fermes horse_gravity_farm_norm%\>% pivot_longer(-district_i, names_to = "j", values_to = "val") %\>% ggplot(aes(x = j, y = factor(district_i), fill = val)) + geom_raster() + \# geom_tile remplacer par raster pour gagner en lisibilité theme( axis.text.x = element_text(angle = 90, hjust = 1, size = 4), axis.text.y = element_text(size = 4)) + scale_fill_gradientn(colours = c("white", "papayawhip", "#FDCC8A", "#FC8D59", "#E34A33", "#B30000"), values = c(0, 0.000001, 0.25, 0.5, 0.75, 1), limits = c(0, 1), na.value = "white")
-
-# autres
-
-gravity_market_norm%\>% pivot_longer(-district_j, names_to = "j", values_to = "val") %\>% ggplot(aes(x = j, y = factor(district_j), fill = val)) + geom_raster() + theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 4), axis.text.y = element_text(size = 4)) + scale_fill_gradientn(colours = c("white", "papayawhip", "#FDCC8A", "#FC8D59", "#E34A33", "#B30000"), values = c(0, 0.000001, 0.25, 0.5, 0.75, 1), limits = c(0, 1), na.value = "white")
-
-gravity_slaughter_norm%\>% pivot_longer(-district_depart, names_to = "j", values_to = "val") %\>% ggplot(aes(x = j, y = factor(district_depart), fill = val)) + geom_raster() + theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 4), axis.text.y = element_text(size = 4)) + scale_fill_gradientn(colours = c("white", "papayawhip", "#FDCC8A", "#FC8D59", "#E34A33", "#B30000"), values = c(0, 0.000001, 0.25, 0.5, 0.75, 1), limits = c(0, 1), na.value = "white")
-
-shortdist_vect_norm%\>% pivot_longer(-district, names_to = "j", values_to = "val") %\>% ggplot(aes(x = j, y = factor(district), fill = val)) + geom_raster() + theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 4), axis.text.y = element_text(size = 4)) + scale_fill_gradientn(colours = c("white", "papayawhip", "#FDCC8A", "#FC8D59", "#E34A33", "#B30000"), values = c(0, 0.000001, 0.25, 0.5, 0.75, 1), limits = c(0, 1), na.value = "white")
