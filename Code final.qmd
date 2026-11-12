@@ -221,277 +221,172 @@ Explain questionnaire and synthesis document.
 # Calculate final weights (weighted average)
 # ============================================================
 
-calcul <- function(experts, coefficients) {
-  voies <- c("a", "b", "c", "d", "e")
+final_weights <- function(df, col_coef = "uncertainty", col_id = "expert") {
+  voies <- setdiff(names(df), c(col_id, col_coef))
+  coefficients <- df[[col_coef]]
   somme_coefs <- sum(coefficients)
-  
-  resultats <- sapply(voies, function(voie) {
-    valeurs <- sapply(experts, function(exp) exp[[voie]])
-    
-    moy <- sum(valeurs * coefficients) / somme_coefs  # Calcul de la moy par voie 
-    n <- length(valeurs)          # Écart-type pondéré (formule non biaisée avec correction de Bessel)
+  n <- nrow(df)
+
+  sapply(voies, function(voie) {
+    valeurs <- df[[voie]]
+    moy <- sum(valeurs * coefficients) / somme_coefs
+    # Écart-type pondéré (correction de Bessel)
     variance <- sum(coefficients * (valeurs - moy)^2) / (somme_coefs * (n - 1) / n)
-    sd <- sqrt(variance)
-    
-    c(moyenne = moy, sd = sd)
+    c(mean = moy, sd = sqrt(variance))
   })
-  return(resultats)
 }
 
-afficher_resultats <- function(nom_scenario, resultats) {
-  cat("\n===", nom_scenario, "===\n")
-  cat(sprintf("  %-6s  %-10s  %-10s\n", "Voie", "Moyenne", "Écart-type"))
-  cat("  ", strrep("-", 30), "\n", sep = "")
-  for (voie in colnames(resultats)) {
-    cat(sprintf("  %-6s  %-10.4f  %-10.4f\n", voie, resultats["moyenne", voie], resultats["sd", voie]))
-  }
-}
 
-# ============================================================
-# Introduction - SCÉNARIO 1 : Chine et Japon présentent des foyers 
+# Import weights
+w_intro_sc1 <- read.csv("data/expert_elicitation/introduction_scenario1.csv", stringsAsFactors = FALSE)
+w_intro_sc2 <- read.csv("data/expert_elicitation/introduction_scenario2.csv", stringsAsFactors = FALSE)
+w_diffusion   <- read.csv("data/expert_elicitation/diffusion.csv",   stringsAsFactors = FALSE)
 
-experts_Is1 <- list(
-  expert1PH = list(a = 5, b = 35, c = 15, d = 45,  e = 0), # a = Import BV; b = Tropo C; c = Tropo J;
-  expert2SB = list(a = 90, b = 2, c = 1, d = 2, e = 5), # d = Tropo NK, e = Import Cv
-  expert3WH = list(a = 10,  b = 50, c = 10, d = 30,  e = 0),
-  expert4DJ = list(a = 70, b = 15, c = 10, d = 5,  e = 0),
-  expert5 = list(a = 10, b = 30, c = 20, d = 35, e = 5),
-  expert6Prof = list(a = 1, b = 50, c = 20, d = 29, e = 0)
-)
+final_w_intro_sc1 <- final_weights(w_intro_sc1)
+final_w_intro_sc2 <- final_weights(w_intro_sc2)
+final_w_diffusion   <- final_weights(w_diffusion)
 
-coefficients_Is1 <- c(1, 2, 1, 1, 1, 2) # incertitude : 1 = élevée, 2 = moyenne, 3 = faible 
-
-resultats_Is1 <- calcul(experts_Is1, coefficients_Is1)
-afficher_resultats("introduction scénario 1", resultats_Is1)
-
-
-# ============================================================
-# Introduction - SCÉNARIO 2 : Chine à des foyers/ pas le japon 
-
-experts_Is2 <- list(
-  expert1PH = list(a = 5, b = 40, c = 5, d = 50,  e = 0), # a = Import BV; b = Tropo C; c = Tropo J;
-  expert2SB = list(a = 90, b = 3, c = 0, d = 2, e = 5), # d = Tropo NK, e = Import Cv
-  expert3WH = list(a = 10,  b = 55, c = 0, d = 35,  e = 0),
-  expert4DJ = list(a = 70, b = 25, c = 0, d = 5,  e = 0),
-  expert5 = list(a = 10, b = 50, c = 0, d = 35, e = 5),
-  expert6rof = list(a = 1, b = 74, c = 5, d = 20, e = 0)
-)
-
-coefficients_Is2 <- c(1, 2, 1, 1, 1, 3) # incertitude : 1 = élevée, 2 = moyenne, 3 = faible 
-
-resultats_Is2 <- calcul(experts_Is2, coefficients_Is2)
-afficher_resultats("introduction scénario 2", resultats_Is2)
-
-# ============================================================
-# ============================================================
-# Diffusion --> 1 voie en plus donc remettre le calcul
-
-calculD <- function(experts, coefficients) {
-  voies <- c("a", "b", "c", "d", "e","f")
-  somme_coefs <- sum(coefficients)
-  
-  resultats <- sapply(voies, function(voie) {
-    valeurs <- sapply(experts, function(exp) exp[[voie]])
-    
-    moy <- sum(valeurs * coefficients) / somme_coefs  # Calcul de la moy par voie 
-    n <- length(valeurs)          # Écart-type pondéré (formule non biaisée avec correction de Bessel)
-    variance <- sum(coefficients * (valeurs - moy)^2) / (somme_coefs * (n - 1) / n)
-    sd <- sqrt(variance)
-    
-    c(moyenne = moy, sd = sd)
-  })
-  return(resultats)
-}
-
-afficher_resultats <- function(nom_scenario, resultats) {
-  cat("\n===", nom_scenario, "===\n")
-  cat(sprintf("  %-6s  %-10s  %-10s\n", "Voie", "Moyenne", "Écart-type"))
-  cat("  ", strrep("-", 30), "\n", sep = "")
-  for (voie in colnames(resultats)) {
-    cat(sprintf("  %-6s  %-10.4f  %-10.4f\n", voie, resultats["moyenne", voie], resultats["sd", voie]))
-  }
-}
-
-# ============================================================
-# DIFFUSION :
-
-experts_D <- list(
-  expert1PH = list(a = 40, b = 40, c = 5, d = 10,  e = 5, f = 0), # a = ferme BV ; b = marchés ; c = abattoirs
-  expert2SB = list(a = 30, b = 30, c = 15, d = 20, e = 3, f = 2), # d = vol vecteur ; e = ferme CV ; f = abattoirs chevaux
-  expert3WH = list(a = 30,  b = 20, c = 10, d = 40,  e = 0, f = 0),
-  expert4DJ = list(a = 50, b = 20, c = 20, d = 10,  e = 0, f = 0),
-  expert5 = list(a = 20, b = 20, c = 30, d = 20, e = 5, f = 5),
-  expert6Prof = list(a = 30, b = 20, c = 5, d = 45, e = 0, f = 0)
-)
-
-coefficients_D <- c(1, 2, 1, 2, 2, 2) # incertitude : 1 = élevée, 2 = moyenne, 3 = faible 
-
-resultats_D <- calculD(experts_D, coefficients_D)
-afficher_resultats("Diffusion", resultats_D)
 ```
 
-# Calcul des cartes risque Brut
+Some visualisation of the weights
+
+```{r}
+
+pathway_colours <- list(
+  intro = c("mediumpurple2", "skyblue1", "slategray1", "cornflowerblue", "plum2"),
+  diff  = c("orchid4", "thistle3", "bisque2", "lightcyan2", "rosybrown", "burlywood1")
+)
+
+pathway_labels <- list(
+  intro = c("(a) Import of cattle",
+            "(b) Stomoxys transported by wind from China",
+            "(c) Stomoxys transported by wind from Japan",
+            "(d) Stomoxys transported by wind from North Korea",
+            "(e) Import of horses"),
+  diff  = c("(a) Transport between cattle farms",
+            "(b) Transport linked with markets",
+            "(c) Transport of cattle to slaughterhouse",
+            "(d) Stomoxys by flight",
+            "(e) Transport between horse farms",
+            "(f) Transport of horses to slaughterhouse")
+)
+
+plot_titles <- c(sc1  = "Introduction - Scenario 1",
+                 sc2  = "Introduction - Scenario 2",
+                 diff = "Diffusion")
+
+label_median <- "Median"
+label_mean   <- "Mean weighted by uncertainty"
+
+# ============================================================
+# PLOT FUNCTION
+# ============================================================
+plot_pathways <- function(df, final_w, type = c("intro", "diff"), title_id,
+                          weighted = FALSE,
+                          col_coef = "uncertainty", col_id = "expert") {
+  type <- match.arg(type)
+
+  pathways <- setdiff(names(df), c(col_id, col_coef))
+  cols     <- setNames(pathway_colours[[type]], pathways)
+  labs_    <- setNames(pathway_labels[[type]],  pathways)
+  stopifnot(length(pathways) == length(cols), length(pathways) == length(labs_))
+
+  # Long format: one row per expert x pathway
+  long <- pivot_longer(df[, pathways], cols = everything(),
+                       names_to = "pathway", values_to = "value")
+  long$pathway <- factor(long$pathway, levels = pathways)
+
+  p <- ggplot(long, aes(x = pathway, y = value, fill = pathway)) +
+    scale_fill_manual(values = cols, labels = labs_) +
+    labs(title = plot_titles[[title_id]], x = "Risk pathway", y = "Weight")
+
+  # Unweighted: plain boxplot
+  if (!weighted) return(p + geom_boxplot())
+
+  # Weighted: median (black) + uncertainty-weighted mean (red) as segments
+  stats <- rbind(
+    data.frame(pathway = pathways,
+               stat_value = unname(final_w["mean", pathways]),
+               type = label_mean),
+    data.frame(pathway = pathways,
+               stat_value = sapply(df[pathways], median),
+               type = label_median)
+  )
+  stats$x <- as.numeric(factor(stats$pathway, levels = pathways))
+
+  p +
+    geom_boxplot(fatten = NULL) +   # remove the default median line
+    geom_segment(data = stats,
+                 aes(x = x - 0.375, xend = x + 0.375,
+                     y = stat_value, yend = stat_value, color = type),
+                 linewidth = 1, inherit.aes = FALSE) +
+    scale_color_manual(name = "Statistic",
+                       values = setNames(c("red", "black"), c(label_mean, label_median)))
+}
+
+# ============================================================
+# USE
+# ============================================================
+# Unweighted
+plot_pathways(w_intro_sc1, final_w_intro_sc1, "intro", "sc1")
+plot_pathways(w_intro_sc2, final_w_intro_sc2, "intro", "sc2")
+plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff")
+
+# Weighted (median + weighted mean)
+plot_pathways(w_intro_sc1, final_w_intro_sc1, "intro", "sc1", weighted = TRUE)
+plot_pathways(w_intro_sc2, final_w_intro_sc2, "intro", "sc2", weighted = TRUE)
+plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff", weighted = TRUE)
+
+
+
+```
+
+# Raw risk maps
 
 ## Introduction
 
 ```{r}
 
-
-# Import
-#  a = Import BV; b = Tropo C; c = Tropo J; d = Tropo NK, e = Import Cv
-
-col_district     <- "SIG_CD"
-cols_infos       <- c("SIG_CD")
-
-voie_a <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Import bovins/cattle_import2_norm.shp"); colonne_a <- "NBBV_norm"
-voie_b <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo C/tropo_china_norm.shp") ; colonne_b <- "X_norm"
-voie_c <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo J/tropo_japon_norm.shp"); colonne_c <- "X_norm"
-voie_d <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo NK/tropo_NK_norm.shp") ; colonne_d <- "X_norm"
-voie_e <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Import chevaux/horse_import_norm.shp") ; colonne_e <- "NBCV_norm"
-
 #---------------------
-# FUSION PAR DISTRICT
+# Merge per district
 #---------------------
-# On part des infos district + géométrie du premier fichier
-Risk_introduction <- voie_a[, c(cols_infos, "geometry")]
+
+# get geometry
+
+Risk_introduction <- st_sf(geometry = cattle_import$geometry)
  
-# On ajoute le score de chaque voie
-Risk_introduction$score_importBV <- voie_a[[colonne_a]]
-Risk_introduction$score_TropoC <- voie_b[[colonne_b]]
-Risk_introduction$score_TropoJ <- voie_c[[colonne_c]]
-Risk_introduction$score_TropoNK <- voie_d[[colonne_d]]
-Risk_introduction$score_importCV <- voie_e[[colonne_e]]
+pathway_map <- c(
+  cattle_import   = "import_cattle",
+  tropolink_china = "wind_china",
+  tropolink_japan = "wind_japan",
+  tropolink_nk    = "wind_NK",
+  horse_import    = "import_horse"
+)
 
-#--------------------
-# POIDS - SCENARIO 1 
-#--------------------
+weighted_score <- function(data, w, map, stat = "mean") {
+  scores  <- as.matrix(st_drop_geometry(data)[, names(map)])
+  weights <- unname(w[stat, map])
+  as.numeric(scores %*% weights) / sum(weights)   # normalised by the sum of weights
+}
 
-poids1_a <- resultats_Is1["moyenne", "a"]
-poids1_b <- resultats_Is1["moyenne", "b"]
-poids1_c <- resultats_Is1["moyenne", "c"]
-poids1_d <- resultats_Is1["moyenne", "d"]
-poids1_e <- resultats_Is1["moyenne", "e"]
+# Add normalized scores for each pathway
+Risk_introduction$cattle_import   <- cattle_import$NBBV_norm
+Risk_introduction$tropolink_china <- tropolink_china$X_norm
+Risk_introduction$tropolink_japan <- tropolink_japan$X_norm
+Risk_introduction$tropolink_nk    <- tropolink_northkorea$X_norm
+Risk_introduction$horse_import    <- horse_import$NBCV_norm
 
-#-----------------------
-# CALCUL DU SCORE FINAL
+# Weighted raw scores
+Risk_introduction$raw_score_sc1 <- weighted_score(Risk_introduction, final_w_intro_sc1, pathway_map)
+Risk_introduction$raw_score_sc2 <- weighted_score(Risk_introduction, final_w_intro_sc2, pathway_map)
 
-poids_total1 <- poids1_a + poids1_b + poids1_c + poids1_d + poids1_e
- 
-Risk_introduction$score_final1 <- (
-  Risk_introduction$score_importBV * poids1_a +
-  Risk_introduction$score_TropoC * poids1_b +
-  Risk_introduction$score_TropoJ * poids1_c +
-  Risk_introduction$score_TropoNK * poids1_d +
-  Risk_introduction$score_importCV * poids1_e ) / poids_total1
-
-#--------------------
-# POIDS - SCENARIO 2 
-#--------------------
-
-poids2_a <- resultats_Is2["moyenne", "a"]
-poids2_b <- resultats_Is2["moyenne", "b"]
-poids2_c <- resultats_Is2["moyenne", "c"]
-poids2_d <- resultats_Is2["moyenne", "d"]
-poids2_e <- resultats_Is2["moyenne", "e"]
-
-#-----------------------
-# CALCUL DU SCORE FINAL
-
-poids_total2 <- poids2_a + poids2_b + poids2_c + poids2_d + poids2_e  
- 
-Risk_introduction$score_final2 <- (
-  Risk_introduction$score_importBV * poids2_a +
-  Risk_introduction$score_TropoC * poids2_b +
-  Risk_introduction$score_TropoJ * poids2_c +
-  Risk_introduction$score_TropoNK * poids2_d +
-  Risk_introduction$score_importCV * poids2_e ) / poids_total2
+Risk_introduction
 ```
 
 Export
 
 ```{r}
-st_write(Risk_introduction, "risk_introduction_3experts3.shp")
-```
-
-# Introduction bis
-
-Version mais avec pour l'import de bovins réduit à seulement le district qui importe régulièrement
-
-```{r}
-
-
-# Import
-#  a = Import BV; b = Tropo C; c = Tropo J; d = Tropo NK, e = Import Cv
-
-col_district     <- "SIG_CD"
-cols_infos       <- c("SIG_CD")
-
-voie_ab <- st_read("/Users/admin/Desktop/Stage M2 /R/Import BV.shp"); colonne_ab <- "Ipt.bv.1"
-voie_ab <- voie_ab[!st_is_empty(voie_ab), ]
-nrow(voie_ab)
-voie_b <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo C/tropo_china_norm.shp") ; colonne_b <- "X_norm"
-voie_c <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo J/tropo_japon_norm.shp"); colonne_c <- "X_norm"
-voie_d <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Tropo NK/tropo_NK_norm.shp") ; colonne_d <- "X_norm"
-voie_e <- st_read("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Import chevaux/horse_import_norm.shp") ; colonne_e <- "NBCV_norm"
-
-#---------------------
-# FUSION PAR DISTRICT
-#---------------------
-# On part des infos district + géométrie du premier fichier
-Risk_introductionb <- voie_b[, c(cols_infos, "geometry")]
- 
-# On ajoute le score de chaque voie
-Risk_introductionb$score_importBV <- voie_ab[[colonne_ab]]
-Risk_introductionb$score_TropoC <- voie_b[[colonne_b]]
-Risk_introductionb$score_TropoJ <- voie_c[[colonne_c]]
-Risk_introductionb$score_TropoNK <- voie_d[[colonne_d]]
-Risk_introductionb$score_importCV <- voie_e[[colonne_e]]
-
-#--------------------
-# POIDS - SCENARIO 1 
-#--------------------
-
-poids1_a <- resultats_Is1["moyenne", "a"]
-poids1_b <- resultats_Is1["moyenne", "b"]
-poids1_c <- resultats_Is1["moyenne", "c"]
-poids1_d <- resultats_Is1["moyenne", "d"]
-poids1_e <- resultats_Is1["moyenne", "e"]
-
-#-----------------------
-# CALCUL DU SCORE FINAL
-
-poids_total1 <- poids1_a + poids1_b + poids1_c + poids1_d + poids1_e
- 
-Risk_introductionb$score_final1 <- (
-  Risk_introductionb$score_importBV * poids1_a +
-  Risk_introductionb$score_TropoC * poids1_b +
-  Risk_introductionb$score_TropoJ * poids1_c +
-  Risk_introductionb$score_TropoNK * poids1_d +
-  Risk_introductionb$score_importCV * poids1_e ) / poids_total1
-
-#--------------------
-# POIDS - SCENARIO 2 
-#--------------------
-
-poids2_a <- resultats_Is2["moyenne", "a"]
-poids2_b <- resultats_Is2["moyenne", "b"]
-poids2_c <- resultats_Is2["moyenne", "c"]
-poids2_d <- resultats_Is2["moyenne", "d"]
-poids2_e <- resultats_Is2["moyenne", "e"]
-
-#-----------------------
-# CALCUL DU SCORE FINAL
-
-poids_total2 <- poids2_a + poids2_b + poids2_c + poids2_d + poids2_e  
- 
-Risk_introductionb$score_final2 <- (
-  Risk_introductionb$score_importBV * poids2_a +
-  Risk_introductionb$score_TropoC * poids2_b +
-  Risk_introductionb$score_TropoJ * poids2_c +
-  Risk_introductionb$score_TropoNK * poids2_d +
-  Risk_introductionb$score_importCV * poids2_e ) / poids_total2
-
-st_write(Risk_introductionb, "risk_introductionb.shp")
+st_write(Risk_introduction, "data/final_df/risk_introduction_sc1_sc2.shp")
 ```
 
 ## Diffusion
@@ -502,13 +397,6 @@ st_write(Risk_introductionb, "risk_introductionb.shp")
 # IMPORT
 #--------
 # a = ferme BV ; b = marchés ; c = abattoirs ; d = vol vecteur ; e = ferme CV ; f = abattoirs chevaux
-
-voieD_a <- read_csv2("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Ferme bovins/gravity_farm_bovin_norm.csv")
-voieD_b <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Marché bovins/marchés_bovins_norm.csv")
-voieD_c <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Abattoirs bovins/abatoirs_bovin_norm.csv")
-voieD_d <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/vol vecteurs/short_dist_vect_norm.csv")
-voieD_e <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Ferme chevaux/gravity_ferme_chevaux_norm copie.csv")
-voieD_f <- read_csv("/Users/admin/Desktop/Stage M2 /Score final/Données normalisées/Abattoirs chevaux/abattoir_chevaux_norm.csv")
 
 ########################################
 ### AVEC CORRECTION ??? 
