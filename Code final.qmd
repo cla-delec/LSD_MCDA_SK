@@ -351,7 +351,8 @@ plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff", weighted = TRUE)
 #---------------------
 
 # get geometry
-Risk_introduction <- st_sf(geometry = cattle_import$geometry)
+Risk_introduction <- st_sf(SIG_CD = cattle_import$SIG_CD,
+                           geometry = st_geometry(cattle_import))
  
 pathway_map <- c(
   cattle_import   = "import_cattle",
@@ -384,7 +385,7 @@ Risk_introduction
 Export
 
 ```{r}
-st_write(Risk_introduction, "data/final_df/risk_introduction_sc1_sc2.shp")
+st_write(Risk_introduction, "data/raw_df/risk_introduction_sc1_sc2.shp")
 ```
 
 ## Diffusion
@@ -439,7 +440,7 @@ Risk_spread_df <- data.frame( district_i = order_ref, as.data.frame(Risk_spread)
 
 ```{r}
 
-write_csv(Risk_spread_df, "data/final_df/risk_diffusion.csv")
+write_csv(Risk_spread_df, "data/raw_df/risk_diffusion.csv")
 
 ```
 
@@ -484,25 +485,51 @@ Combines raw risk maps with the district susceptibilities. Raw risk maps and sus
 
 ## Introduction
 
+First, we need to change the scores into categories (qualitative). We pick 6 categories to match with OIE guidelines.
+
 ```{r}
-# D'abord on s'occupe de découper nos carte en qualitatif 
-max_intro <- max(Risk_introduction$score_final1, Risk_introduction$score_final2, na.rm = TRUE)
+levels <- c("Very low", "Low", "Medium", "High", "Very high")
+
+#--------------
+# Convert score into categories
+#--------------
+
+max_intro <- max(Risk_introduction$raw_score_sc1, Risk_introduction$raw_score_sc2, na.rm = TRUE)
 breaks_intro <- seq(0, max_intro, length.out = 6)
-labels_risque <- c("Very low", "Low", "Medium", "High", "Very high")
 
-Risk_introduction$cat_s1 <- cut(Risk_introduction$score_final1, breaks = breaks_intro, labels = labels_risque, include.lowest = TRUE)
-Risk_introduction$cat_s2 <- cut(Risk_introduction$score_final2, breaks = breaks_intro, labels = labels_risque, include.lowest = TRUE)
+Risk_introduction$raw_score_sc1_cat <- cut(Risk_introduction$raw_score_sc1, breaks = breaks_intro, labels = levels, include.lowest = TRUE)
+Risk_introduction$raw_score_sc2_cat <- cut(Risk_introduction$raw_score_sc2, breaks = breaks_intro, labels = levels, include.lowest = TRUE)
 
-table(Risk_introduction$cat_s1)
-table(Risk_introduction$cat_s2)
+table(Risk_introduction$raw_score_sc1_cat)
+table(Risk_introduction$raw_score_sc2_cat)
+
+
+#-------------------------------
+# Convert susceptibility into categories
+#-------------------------------
+
+# Jointure sur SIG_CD
+Risk_introduction_cat <- Risk_introduction %>%
+  left_join(st_drop_geometry(cattle_density[, c("SIG_CD", "X_norm")]), by = "SIG_CD") %>% rename("cattle_density"="X_norm")
+
+# catgorise cattle density
+breaks_densite <- seq(0, 1, length.out = 6)
+
+Risk_introduction_cat$cattle_density_cat <- cut(as.numeric(Risk_introduction_cat$cattle_density),
+  breaks = breaks_densite, labels = levels,include.lowest = TRUE)
+
+```
+
+Combine both categories using the matrix from OIE
+
+```{r}
 
 #--------------
-# Matrice 
+# Matrix to combine
 #--------------
-niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
 
-# Matrice de risque combiné
-matrice_risque <- matrix(
+# Combined matrix, from OIE
+matrix_combined <- matrix(
   c("Very low", "Low",    "Low",    "Medium",    "Medium",
     "Low",      "Low",    "Medium", "Medium",    "Medium",
     "Low",      "Medium", "Medium", "High",      "High",
@@ -511,240 +538,165 @@ matrice_risque <- matrix(
   nrow = 5, ncol = 5,
   byrow = FALSE,
   dimnames = list(
-    intro   = niveaux,  # lignes = risque introduction
-    densite = niveaux   # colonnes = densité bovins
+    risk   = levels,  # rows = risk introduction
+    susceptibility = levels   # columns = susceptibility (cow density)
   )
 )
 
-#-------------------------------
-# Catégoriser la densité bovins
-#-------------------------------
-densite <- st_read("/Users/admin/Documents/Qjis stage M2/score final/densité bovins/cattle_density_norm.shp")
+#--------------
+# Lookup function
+#--------------
+# Returns an ordered factor; NA wherever either input is NA
+combine_risk <- function(intro_cat, suscept_cat, mat = matrix_combined) {
+  stopifnot(length(intro_cat) == length(suscept_cat))
 
-# Jointure sur SIG_CD
-Risk_introduction <- Risk_introduction %>%
-  left_join(st_drop_geometry(densite)[, c("SIG_CD", "X_norm")], by = "SIG_CD")
+  r <- as.character(intro_cat)
+  s <- as.character(suscept_cat)
 
-# Catégorisation de la densité bovins
-breaks_densite <- seq(0, 1, length.out = 6)
+  bad <- setdiff(unique(c(r, s)), c(NA, rownames(mat)))
+  if (length(bad) > 0)
+    stop("Unknown categories: ", paste(bad, collapse = ", "),
+         ". Expected: ", paste(rownames(mat), collapse = ", "))
 
-Risk_introduction$cat_densite <- cut(as.numeric(Risk_introduction$X_norm),
-  breaks = breaks_densite, labels = niveaux,include.lowest = TRUE)
+  out <- rep(NA_character_, length(r))
+  ok  <- !is.na(r) & !is.na(s)
+  out[ok] <- mat[cbind(r[ok], s[ok])]
 
-Risk_introduction$risque_final_s1 <- NA
-Risk_introduction$risque_final_s2 <- NA
-
-for(i in 1:nrow(Risk_introduction)){
-
-  ligne <- as.character(Risk_introduction$cat_s1[i])
-  colonne <- as.character(Risk_introduction$cat_densite[i])
-
-  if(!is.na(ligne) & !is.na(colonne)){
-    Risk_introduction$risque_final_s1[i] <- matrice_risque[ligne, colonne]
-  }
+  out <- factor(out, levels = rownames(mat), ordered = TRUE)
+  if (!is.null(dim(intro_cat))) dim(out) <- dim(intro_cat)   # keep the matrix shape
+  out
 }
 
-for(i in 1:nrow(Risk_introduction)){
+#--------------
+# Final risk score
+#--------------
 
-  ligne <- as.character(Risk_introduction$cat_s2[i])
-  colonne <- as.character(Risk_introduction$cat_densite[i])
+Risk_introduction_cat$final_risk_sc1 <- combine_risk(Risk_introduction_cat$raw_score_sc1_cat, Risk_introduction_cat$cattle_density_cat)
+Risk_introduction_cat$final_risk_sc2 <- combine_risk(Risk_introduction_cat$raw_score_sc2_cat, Risk_introduction_cat$cattle_density_cat)
 
-  if(!is.na(ligne) & !is.na(colonne)){
-    Risk_introduction$risque_final_s2[i] <- matrice_risque[ligne, colonne]
-  }
-}
 
-table(Risk_introduction$risque_final_s1, useNA = "always")
-table(Risk_introduction$risque_final_s2, useNA = "always")
+table(Risk_introduction_cat$final_risk_sc1, useNA = "always")
+table(Risk_introduction_cat$final_risk_sc2, useNA = "always")
 ```
 
 ```{r}
 #--------
 # Export
 #--------
-st_write(Risk_introduction, "risk_introduction_final_qualitatif.shp")
+st_write(Risk_introduction_cat, "data/final_df/introduction/risk_introduction_final_cat.shp")
 ```
 
 ## Diffusion
 
+Again, change scores into 6 categories (qualitative).
+
 ```{r}
-niveaux <- c("Very low", "Low", "Medium", "High", "Very high")
 
-max_diff <- max(as.matrix(Risk_spread_df[,-1]), na.rm = TRUE)
+vals <- as.matrix(Risk_spread_df[, -1])
 
-breaks_diff <- seq(0, max_diff, length.out = 6)
+# Find the diagonal by matching district IDs to column names and replace by Self
+col_ids  <- gsub("^X", "", colnames(vals))
+diag_col <- match(as.character(Risk_spread_df$district_i), col_ids)
+diag_idx <- cbind(row = which(!is.na(diag_col)), col = diag_col[!is.na(diag_col)])
 
-Risk_spread_qual <- Risk_spread_df
+# Exclude the diagonal (self-flows) when computing the breaks
+vals_off <- vals
+vals_off[diag_idx] <- NA
 
-Risk_spread_qual[,-1] <- t(apply(
-  Risk_spread_df[,-1],
-  1,
-  function(row) {
+breaks_diff <- seq(0, max(vals_off, na.rm = TRUE), length.out = length(levels) + 1)
 
-    sapply(row, function(x) {
+#categorise values in matrix
+cat_mat <- matrix(
+  as.character(cut(vals, breaks = breaks_diff, labels = levels, include.lowest = TRUE)),
+  nrow = nrow(vals), dimnames = dimnames(vals)
+)
+cat_mat[diag_idx] <- "Self"
 
-      if (is.na(x)) return(NA)
+Risk_spread_cat <- data.frame(district_i = Risk_spread_df$district_i, cat_mat,
+                              check.names = FALSE)
 
-      cut(
-        as.numeric(x),
-        breaks = breaks_diff,
-        labels = niveaux,
-        include.lowest = TRUE
-      )
-    })
-  }
-))
-
-diag_idx <- which(outer(
-  Risk_spread_df[[1]],
-  colnames(Risk_spread_df)[-1],
-  "=="
-), arr.ind = TRUE)
-
-# plus simple et robuste :
-for (i in 1:nrow(Risk_spread_qual)) { Risk_spread_qual[i, i + 1] <- "Self"}
-
-head(Risk_spread_qual[, 1:6])
-table(unlist(Risk_spread_qual[,-1]), useNA = "ifany")
-
-# Extraction Qgis
-colnames(Risk_spread_qual) <- gsub("^X", "", colnames(Risk_spread_qual))
-Risk_spread_qual$district_i <- Risk_spread_qual$district_i |>
-  as.character() |>
-  trimws()
-
-districts <- st_read(file.choose())
-districts <- st_make_valid(districts) 
-districts$SIG_CD <- districts$SIG_CD |>
-  as.character() |>
-  trimws()
-
-district_choisi <- "44720"
-
-district_choisi <- "44270"
-ligne_diff <- Risk_spread_qual[Risk_spread_qual$district_i == district_choisi,]
-
-library(tidyr)
-
-ligne_diff_long <- ligne_diff %>%
-  pivot_longer(cols = -district_i, names_to = "district_j", values_to = "risque_diffusion")
-
-map_diff <- districts %>%
-  left_join(ligne_diff_long, by = c("SIG_CD" = "district_j"))
-
-st_write(map_diff, "diffusion_44720.shp",delete_dsn = TRUE)
-
-districts_high <- Risk_spread_qual$district_i[apply(Risk_spread_qual[,-1], 1, function(x) any(x == "High", na.rm = TRUE))]
-districts_high
-
+table(unlist(Risk_spread_cat[, -1]))
 ```
 
-```{r}
-verifier_correspondance <- function(df, nom) {
-  ids_lignes   <- as.character(df[[2]])          # colonne district origine
-  ids_colonnes <- gsub("^X", "", colnames(df)[-c(1,2)])  # noms de colonnes = districts destination
-  
-  cat(sprintf("\n=== %s ===\n", nom))
-  cat(sprintf("Nb lignes    : %d\n", length(ids_lignes)))
-  cat(sprintf("Nb colonnes  : %d\n", length(ids_colonnes)))
-  
-  # Est-ce que les mêmes districts sont en ligne et en colonne ?
-  manquant_en_col  <- setdiff(ids_lignes, ids_colonnes)
-  manquant_en_ligne <- setdiff(ids_colonnes, ids_lignes)
-  
-  if (length(manquant_en_col) == 0 & length(manquant_en_ligne) == 0) {
-    cat("✅ Même ensemble de districts en ligne et en colonne\n")
-  } else {
-    cat(sprintf("❌ Districts en ligne mais pas en colonne : %s\n", 
-                paste(manquant_en_col, collapse = ", ")))
-    cat(sprintf("❌ Districts en colonne mais pas en ligne : %s\n", 
-                paste(manquant_en_ligne, collapse = ", ")))
-  }
-  
-  # Est-ce que l'ordre est identique ?
-  if (all(ids_lignes == ids_colonnes)) {
-    cat("✅ Ordre identique lignes = colonnes\n")
-  } else {
-    n_diff <- sum(ids_lignes != ids_colonnes)
-    cat(sprintf("⚠️  Ordre différent sur %d positions — la diagonale ne correspond pas aux auto-flux !\n", n_diff))
-    # Montrer les premières discordances
-    idx_diff <- which(ids_lignes != ids_colonnes)[1:min(5, n_diff)]
-    for (i in idx_diff) {
-      cat(sprintf("   Position %d : ligne='%s'  colonne='%s'\n", 
-                  i, ids_lignes[i], ids_colonnes[i]))
-    }
-  }
-}
+Now combine with susceptibility
 
-verifier_correspondance(voieD_a, "Ferme BV")
-verifier_correspondance(voieD_b, "Marchés")
-verifier_correspondance(voieD_c, "Abattoirs BV")
-verifier_correspondance(voieD_d, "Vecteurs")
-verifier_correspondance(voieD_e, "Ferme CV")
-verifier_correspondance(voieD_f, "Abattoirs CV")
+```{r}
+
+# ============================================================
+# 1. SUSCEPTIBILITY OF EACH DESTINATION DISTRICT (one per column)
+# ============================================================
+spread_mat <- as.matrix(Risk_spread_cat[, -1])
+col_ids    <- gsub("^X", "", colnames(spread_mat))
+
+suscept_by_col <- as.character(Risk_introduction_cat$cattle_density_cat)[
+  match(col_ids, as.character(Risk_introduction_cat$SIG_CD))
+]
+
+if (anyNA(match(col_ids, as.character(Risk_introduction_cat$SIG_CD))))
+  warning("Some destination districts were not found in Risk_introduction$SIG_CD: ",
+          paste(col_ids[is.na(match(col_ids, as.character(Risk_introduction_cat$SIG_CD)))],
+                collapse = ", "))
+
+# Same shape as the spread matrix: column j holds the susceptibility of district j
+suscept_mat <- matrix(rep(suscept_by_col, each = nrow(spread_mat)),
+                      nrow = nrow(spread_mat))
+
+# ============================================================
+# 2. COMBINE WITH THE RISK MATRIX
+# ============================================================
+is_self <- spread_mat == "Self" & !is.na(spread_mat)
+spread_mat[is_self] <- NA                      # "Self" is not a valid category
+
+final_vec <- combine_risk(spread_mat, suscept_mat)   # works on the whole matrix at once
+
+final_mat <- matrix(as.character(final_vec), nrow = nrow(spread_mat),
+                    dimnames = dimnames(spread_mat))
+final_mat[is_self] <- "Self"                   # restore the diagonal
+
+Risk_spread_final <- data.frame(district_i = Risk_spread_cat$district_i,
+                                final_mat, check.names = FALSE)
+
+table(unlist(Risk_spread_final[, -1]), useNA = "ifany")
 ```
 
-## Final visualisation
+## Final visualisation - diffusion
+
+Plot all diffusion maps
 
 ```{r}
-#-------------------------------------------------------
-# Panel des 229 cartes de risque de diffusion
-# (une carte par district source i, colorée selon le
-#  risque de diffusion vers chaque district destination j)
-#-------------------------------------------------------
 
-library(sf)
-library(dplyr)
-library(tidyr)
-library(ggplot2)
+colnames(Risk_spread_final) <- gsub("^X", "", colnames(Risk_spread_final))
 
-# 1) Nettoyage
-colnames(Risk_spread_qual) <- gsub("^X", "", colnames(Risk_spread_qual))
-Risk_spread_qual$district_i <- Risk_spread_qual$district_i |> as.character() |> trimws()
-
-districts <- st_read(file.choose())
-districts <- st_make_valid(districts)
-districts$SIG_CD <- districts$SIG_CD |> as.character() |> trimws()
-
-# 2) On passe TOUT le tableau (pas juste une ligne) au format long :
-#    chaque ligne = un couple (district source i -> district destination j)
-#    + son niveau de risque qualitatif
-risque_long <- Risk_spread_qual %>%
+Risk_spread_final_long <- Risk_spread_final %>%
   pivot_longer(
     cols = -district_i,
     names_to = "district_j",
-    values_to = "risque_diffusion"
+    values_to = "risk_diffusion"
   )
 
-# 3) Ordre des catégories pour la légende (+ "Self" pour la diagonale)
-niveaux_carte <- c("Very low", "Low", "Medium", "High", "Very high", "Self")
-risque_long$risque_diffusion <- factor(risque_long$risque_diffusion, levels = niveaux_carte)
+levels_map <- c("Very low", "Low", "Medium", "High", "Very high", "Self")
+Risk_spread_final_long$risk_diffusion <- factor(Risk_spread_final_long$risk_diffusion, levels = levels_map)
 
-# 4) On associe la géométrie du district DESTINATION (j) à chaque ligne
-#    (c'est lui qu'on colorie sur chaque petite carte)
-map_data <- districts %>%
+map_data <- cattle_density %>%
   select(SIG_CD, geometry) %>%
-  right_join(risque_long, by = c("SIG_CD" = "district_j"))
+  right_join(Risk_spread_final_long, by = c("SIG_CD" = "district_j"))
 
-# 5) Le panel : une carte par district source (facet = district_i)
-panel_diffusion <- ggplot(map_data) +
-  geom_sf(aes(fill = risque_diffusion), color = NA) +
-  facet_wrap(~ district_i) +
-  scale_fill_manual(values = c("Very low"= "#ffeeee","Low"="#ffb2b2", "Medium"="#ff7777","High"="#ff3b3b", "Very high"="#AE191C","Self"="yellow"),
-    na.value = "white", drop = FALSE) +
-  theme_void(base_size = 6) +
-  theme(strip.text = element_text(size = 4), legend.position = "bottom") +
-  labs(fill = "Risque de diffusion", title = "Risque de diffusion depuis chaque district (229 cartes)"
-  )
+# one facet per district (very large)
+# panel_diffusion <- ggplot(map_data) +
+#   geom_sf(aes(fill = risque_diffusion), color = NA) +
+#   facet_wrap(~ district_i) +
+#   scale_fill_manual(values = c("Very low"= "#ffeeee","Low"="#ffb2b2", "Medium"="#ff7777","High"="#ff3b3b", "Very high"="#AE191C","Self"="yellow"),
+#     na.value = "white", drop = FALSE) +
+#   theme_void(base_size = 6) +
+#   theme(strip.text = element_text(size = 4), legend.position = "bottom") +
+#   labs(fill = "Risque de diffusion", title = "Risque de diffusion depuis chaque district (229 cartes)"
+#   )
+# ggsave("data/final_df/diffusion/panel_229_cartes_diffusion.png", plot = panel_diffusion, width = 40, height = 40, dpi = 150, limitsize = FALSE)
 
-# 6) IMPORTANT : 229 facettes, ne PAS afficher directement dans RStudio
-#    (des fois ça fait figer/planter la fenêtre). On enregistre directement dans un fichier, en grand format.
-ggsave("panel_229_cartes_diffusion.png", plot = panel_diffusion, width = 40, height = 40, dpi = 150, limitsize = FALSE)
-
-# Verif en regardant que quelques distrcits :
-quelques_districts <- unique(map_data$district_i)[100:103]
-ggplot(map_data %>% filter(district_i %in% quelques_districts)) +
-   geom_sf(aes(fill = risque_diffusion), color = NA) +
+# plot for only some districts
+some_districts <- unique(map_data$district_i)[100:103]
+ggplot(map_data %>% filter(district_i %in% some_districts)) +
+   geom_sf(aes(fill = risk_diffusion), color = NA) +
    facet_wrap(~ district_i) +
    scale_fill_manual(values = c("Very low"="#2c7bb6","Low"="#abd9e9", "Medium"="#ffffbf","High"="#fdae61","Very high"="#d7191c","Self"="grey85")) +
    theme_void(base_size = 8) +
