@@ -3,24 +3,21 @@ title: "Tropolink Exercice"
 format: html
 editor: visual
 ---
-# 1 - Compile 
-Strating points: 40.615045, 118.902371 (China)
-                 37.504392, 118.193443 (China)
-                 36.043543, 137.075794 (Japan)
-                 53.790726, 120.196207 (Russia)
-                 48.480775, 93.766171  (Monoglia)
-4 tests: 
-  - 100m and 1000m Top of model domain
-  - 24h and 48h trajectories duration
 
-# Export to Qgis 
-The file canot be put direcly on Qgis 
+# 1 - Compile
+
+Strating points: 40.615045, 118.902371 (China) 37.504392, 118.193443 (China) 36.043543, 137.075794 (Japan) 53.790726, 120.196207 (Russia) 48.480775, 93.766171 (Monoglia) 4 tests: - 100m and 1000m Top of model domain - 24h and 48h trajectories duration
+
+# Export to Qgis
+
+The file cannot be put directly on Qgis
+
 ```{r}
 library(tidyverse)
 library(sf)
 
 # ---- Choose the tdump file ----
-input  <- file.choose()
+input  <- file.choose() #"data\examples_tropolink\Example1_100m_48h\tdump_23-08-09""
 output <- file.path(dirname(input), paste0(basename(input), ".gpkg"))
 
 # ---- function to read the tdump file ----
@@ -59,5 +56,3 @@ st_write(lines_sf, output, layer = "lines",   delete_dsn = TRUE, quiet = TRUE)
 st_write(points,   output, layer = "points",  quiet = TRUE)
 st_write(origins,  output, layer = "origins", quiet = TRUE)
 ```
-
-
