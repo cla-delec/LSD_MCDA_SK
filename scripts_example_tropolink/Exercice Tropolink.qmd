@@ -1,0 +1,63 @@
+---
+title: "Tropolink Exercice"
+format: html
+editor: visual
+---
+# 1 - Compile 
+Strating points: 40.615045, 118.902371 (China)
+                 37.504392, 118.193443 (China)
+                 36.043543, 137.075794 (Japan)
+                 53.790726, 120.196207 (Russia)
+                 48.480775, 93.766171  (Monoglia)
+4 tests: 
+  - 100m and 1000m Top of model domain
+  - 24h and 48h trajectories duration
+
+# Export to Qgis 
+The file canot be put direcly on Qgis 
+```{r}
+library(tidyverse)
+library(sf)
+
+# ---- Choose the tdump file ----
+input  <- file.choose()
+output <- file.path(dirname(input), paste0(basename(input), ".gpkg"))
+
+# ---- function to read the tdump file ----
+read_tdump <- function(file) {
+  lines  <- read_lines(file)
+  header <- which(str_detect(lines, "PRESSURE"))[1]   # line with the column names
+
+  read_table(file, skip = header,
+    col_names = c("traj_id", "grid", "year", "month", "day", "hour", "minute","forecast_hour", "time_backward", "lat", "lon", "alt","pressure", "theta", "air_temp", "rainfall", "mixdepth","relhumid", "spchumid", "h2omixra", "terr_msl", "sun_flux"),
+    col_types = cols(.default = col_double()), progress = FALSE) %>%
+    mutate(date = sprintf("%04d-%02d-%02d %02d:00", 2000L + year, month, day, hour), source_file = basename(file),traj_uid = paste(source_file, traj_id, sep = "_"))
+}
+
+traj <- read_tdump(input)
+
+# ---- POINTS layer (one point per time step) ----
+points <- st_as_sf(traj, coords = c("lon", "lat"), crs = 4326, remove = FALSE)
+
+# ---- LINES layer (one line per trajectory) ----
+ids <- unique(traj$traj_uid)
+geoms <- lapply(ids, function(id) {
+  d <- traj %>% filter(traj_uid == id) %>% arrange(desc(time_backward))
+  st_linestring(cbind(d$lon, d$lat))
+})
+lines_sf <- st_sf(traj_uid = ids, geometry = st_sfc(geoms, crs = 4326))
+
+# ---- ORIGINS layer (oldest point = source area) ---- # oldest for Backward / newest for forward 
+origins <- traj %>%
+  group_by(traj_uid) %>%
+  slice_min(time_backward, with_ties = FALSE) %>%
+  ungroup() %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326, remove = FALSE)
+
+# ---- Export ----
+st_write(lines_sf, output, layer = "lines",   delete_dsn = TRUE, quiet = TRUE)
+st_write(points,   output, layer = "points",  quiet = TRUE)
+st_write(origins,  output, layer = "origins", quiet = TRUE)
+```
+
+

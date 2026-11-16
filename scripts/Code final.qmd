@@ -1,0 +1,704 @@
+---
+title: "Code - Stage M2"
+format: html
+editor: visual
+---
+
+# -----------------------
+
+# Introduction and diffusion risk maps - LSD in South Korea
+
+# -----------------------
+
+# Packages
+
+```{r}
+library(polyglotr)
+library(readr)
+library(tidyverse)
+library(readr)
+library(sf)
+library(ggplot2)
+library(patchwork)
+library(dplyr)
+library(purrr)
+```
+
+# Data importation and first visualisation
+
+Import all raw data, cleaned
+
+```{r}
+ 
+## Introduction maps
+cattle_import <- st_read("data/raw_cow_import/raw_cow_import.shp")
+horse_import <- st_read("data/raw_horse_import/raw_horse_import.shp")
+tropolink_china <- st_read("data/tropolink_china_raw/tropolink_china_raw.shp")
+tropolink_japan <- st_read("data/tropolink_japan_raw/tropolink_japan_raw.shp")
+tropolink_northkorea <- st_read("data/tropolink_NK_raw/tropolink_NK_raw.shp")
+
+## Diffusion 
+cows_gravity_farm <- read.csv("data/matrix_raw_transport_cows/flux_gravity_farms.csv")
+cows_gravity_market_sym <- read.csv("data/matrix_markets_raw/flux_gravity_markets_sym.csv")
+cows_gravity_slaughter <- read.csv("data/transport_cows_slaughter/matrice_transport_bovin_abattoir_od.csv")
+horse_gravity_farm <- read.csv("data/matrix_raw_transport_horses/flux_gravity_fermes_chevaux.csv")
+horse_gravity_slaughter <- read_csv("data/transport_horses_slaughter/matrice_transport_chevaux_abattoir_od.csv")
+shortdist_vect <- read_csv("data/wind_short_dist/buffer_inter_districts.csv")
+
+## District susceptibility
+cattle_density <- st_read("data/raw_density_cows/raw_density_cows.shp")
+
+```
+
+## Introduction
+
+Some visualisation for introduction risk maps
+
+```{r}
+
+
+## Introduction #################################
+ImportB <- ggplot(cattle_import, aes(x = Nmbrf__)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Import de bovins") +
+  theme_minimal()
+
+ImportC <- ggplot(horse_import, aes(x = Nmbrf__)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Import de chevaux") +
+  theme_minimal() + 
+  scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
+
+TropoC <- ggplot(tropolink_china, aes(x = X_count)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Tropolink Chine") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
+
+TropoJ <- ggplot(tropolink_japan, aes(x = X_count)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Tropolink Japon") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75)) 
+
+TropoNK <- ggplot(tropolink_northkorea, aes(x = field_1_co)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Tropolink Corée du Nord") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(1, 25, 50, 75, 100, 125))  
+  
+# Assembler les 5 graphiques
+(TropoC | TropoJ | TropoNK) / (ImportB | ImportC)
+```
+
+## Diffusion
+
+```{r}
+
+Farm_cattle <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_farm[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Transports fermes B") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 5000, 10000, 20000))  
+
+Farm_horse <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_farm[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Transports fermes C") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 5000, 10000, 20000))  
+
+Market <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_market_sym[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Transports marchés") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 2000, 4000, 6000))  
+
+Cattle_slaughter <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(cows_gravity_slaughter[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Bovins abattoirs") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 1000, 2000, 3000))  
+
+Horse_slaughter <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(horse_gravity_slaughter[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Chevaux abattoirs") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 5000, 10000, 20000))  
+
+Vecteurs <- ggplot(data.frame(x = as.numeric(as.vector(as.matrix(shortdist_vect[, -1])))) %>% 
+         filter(x > 0), aes(x = x)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Vecteurs courte distance") +
+  theme_minimal() +
+  scale_y_continuous(trans = "sqrt", breaks = c(0, 1, 500, 1000, 1500))  
+
+# Panel 
+(Farm_cattle | Farm_horse | Market) / (Cattle_slaughter | Horse_slaughter | Vecteurs)
+
+```
+
+# Standardization
+
+All data are standardized for comparison purposes. All values are between 0 and 1.
+
+```{r}
+
+# function to apply min-max normalization
+normalize_max <- function(data, col, new_col) {
+  stopifnot(col %in% names(data))
+
+  data[[col]][is.na(data[[col]])] <- 0
+
+  max_val <- max(data[[col]], na.rm = TRUE)
+  if (max_val == 0) {
+    warning("Max of '", col, "' is 0; '", new_col, "' set to 0.")
+    data[[new_col]] <- 0
+  } else {
+    data[[new_col]] <- data[[col]] / max_val
+  }
+
+  data
+}
+
+# Introduction
+cattle_import   <- normalize_max(cattle_import,   "Nmbrf__",     "NBBV_norm")
+horse_import    <- normalize_max(horse_import,    "Nmbrf__",     "NBCV_norm")
+tropolink_china     <- normalize_max(tropolink_china,     "X_count",     "X_norm")
+tropolink_japan     <- normalize_max(tropolink_japan,     "X_count",     "X_norm")
+tropolink_northkorea <- normalize_max(tropolink_northkorea, "field_1_co", "X_norm")
+
+# Densité de bovins
+cattle_density  <- normalize_max(cattle_density,  "Nb.bov.km2",  "X_norm")
+
+
+```
+
+```{r}
+normalize_matrix_max <- function(data, id_cols = 1) {
+  val_idx <- seq_along(data)[-seq_len(id_cols)]
+
+  mat <- as.matrix(data[, val_idx, drop = FALSE])
+  storage.mode(mat) <- "numeric"
+  mat[is.na(mat)] <- 0
+
+  max_val <- max(mat)
+  if (max_val == 0) {
+    warning("Global max is 0; all values set to 0.")
+  } else {
+    mat <- mat / max_val
+  }
+
+  data[, val_idx] <- as.data.frame(mat)
+  data
+}
+
+# Diffusion
+## Transport bovins
+cows_gravity_farm_norm          <- normalize_matrix_max(cows_gravity_farm)
+cows_gravity_slaughter_norm     <- normalize_matrix_max(cows_gravity_slaughter)
+shortdist_vect_norm        <- normalize_matrix_max(shortdist_vect)
+
+## Transport chevaux
+horse_gravity_farm_norm      <- normalize_matrix_max(horse_gravity_farm)
+horse_gravity_slaughter_norm <- normalize_matrix_max(horse_gravity_slaughter)
+
+## Marchés
+cows_gravity_market_norm        <- normalize_matrix_max(cows_gravity_market_sym)
+```
+
+## Weigh according to expert opinions
+
+Explain questionnaire and synthesis document.
+
+```{r}
+# ============================================================
+# Calculate final weights (weighted average)
+# ============================================================
+
+final_weights <- function(df, col_coef = "uncertainty", col_id = "expert") {
+  voies <- setdiff(names(df), c(col_id, col_coef))
+  coefficients <- df[[col_coef]]
+  somme_coefs <- sum(coefficients)
+  n <- nrow(df)
+
+  sapply(voies, function(voie) {
+    valeurs <- df[[voie]]
+    moy <- sum(valeurs * coefficients) / somme_coefs
+    # Écart-type pondéré (correction de Bessel)
+    variance <- sum(coefficients * (valeurs - moy)^2) / (somme_coefs * (n - 1) / n)
+    c(mean = moy, sd = sqrt(variance))
+  })
+}
+
+
+# Import weights
+w_intro_sc1 <- read.csv("data/expert_elicitation/introduction_scenario1.csv", stringsAsFactors = FALSE)
+w_intro_sc2 <- read.csv("data/expert_elicitation/introduction_scenario2.csv", stringsAsFactors = FALSE)
+w_diffusion   <- read.csv("data/expert_elicitation/diffusion.csv",   stringsAsFactors = FALSE)
+
+final_w_intro_sc1 <- final_weights(w_intro_sc1)
+final_w_intro_sc2 <- final_weights(w_intro_sc2)
+final_w_diffusion   <- final_weights(w_diffusion)
+
+```
+
+Some visualisation of the weights
+
+```{r}
+
+pathway_colours <- list(
+  intro = c("mediumpurple2", "skyblue1", "slategray1", "cornflowerblue", "plum2"),
+  diff  = c("orchid4", "thistle3", "bisque2", "lightcyan2", "rosybrown", "burlywood1")
+)
+
+pathway_labels <- list(
+  intro = c("(a) Import of cattle",
+            "(b) Stomoxys transported by wind from China",
+            "(c) Stomoxys transported by wind from Japan",
+            "(d) Stomoxys transported by wind from North Korea",
+            "(e) Import of horses"),
+  diff  = c("(a) Transport between cattle farms",
+            "(b) Transport linked with markets",
+            "(c) Transport of cattle to slaughterhouse",
+            "(d) Stomoxys by flight",
+            "(e) Transport between horse farms",
+            "(f) Transport of horses to slaughterhouse")
+)
+
+plot_titles <- c(sc1  = "Introduction - Scenario 1",
+                 sc2  = "Introduction - Scenario 2",
+                 diff = "Diffusion")
+
+label_median <- "Median"
+label_mean   <- "Mean weighted by uncertainty"
+
+# ============================================================
+# PLOT FUNCTION
+# ============================================================
+plot_pathways <- function(df, final_w, type = c("intro", "diff"), title_id,
+                          weighted = FALSE,
+                          col_coef = "uncertainty", col_id = "expert") {
+  type <- match.arg(type)
+
+  pathways <- setdiff(names(df), c(col_id, col_coef))
+  cols     <- setNames(pathway_colours[[type]], pathways)
+  labs_    <- setNames(pathway_labels[[type]],  pathways)
+  stopifnot(length(pathways) == length(cols), length(pathways) == length(labs_))
+
+  # Long format: one row per expert x pathway
+  long <- pivot_longer(df[, pathways], cols = everything(),
+                       names_to = "pathway", values_to = "value")
+  long$pathway <- factor(long$pathway, levels = pathways)
+
+  p <- ggplot(long, aes(x = pathway, y = value, fill = pathway)) +
+    scale_fill_manual(values = cols, labels = labs_) +
+    labs(title = plot_titles[[title_id]], x = "Risk pathway", y = "Weight")
+
+  # Unweighted: plain boxplot
+  if (!weighted) return(p + geom_boxplot())
+
+  # Weighted: median (black) + uncertainty-weighted mean (red) as segments
+  stats <- rbind(
+    data.frame(pathway = pathways,
+               stat_value = unname(final_w["mean", pathways]),
+               type = label_mean),
+    data.frame(pathway = pathways,
+               stat_value = sapply(df[pathways], median),
+               type = label_median)
+  )
+  stats$x <- as.numeric(factor(stats$pathway, levels = pathways))
+
+  p +
+    geom_boxplot(fatten = NULL) +   # remove the default median line
+    geom_segment(data = stats,
+                 aes(x = x - 0.375, xend = x + 0.375,
+                     y = stat_value, yend = stat_value, color = type),
+                 linewidth = 1, inherit.aes = FALSE) +
+    scale_color_manual(name = "Statistic",
+                       values = setNames(c("red", "black"), c(label_mean, label_median)))
+}
+
+# ============================================================
+# USE
+# ============================================================
+# Unweighted
+plot_pathways(w_intro_sc1, final_w_intro_sc1, "intro", "sc1")
+plot_pathways(w_intro_sc2, final_w_intro_sc2, "intro", "sc2")
+plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff")
+
+# Weighted (median + weighted mean)
+plot_pathways(w_intro_sc1, final_w_intro_sc1, "intro", "sc1", weighted = TRUE)
+plot_pathways(w_intro_sc2, final_w_intro_sc2, "intro", "sc2", weighted = TRUE)
+plot_pathways(w_diffusion, final_w_diffusion, "diff",  "diff", weighted = TRUE)
+
+
+
+```
+
+# Raw risk maps
+
+## Introduction
+
+```{r}
+
+#---------------------
+# Merge per district
+#---------------------
+
+# get geometry
+Risk_introduction <- st_sf(SIG_CD = cattle_import$SIG_CD,
+                           geometry = st_geometry(cattle_import))
+ 
+pathway_map <- c(
+  cattle_import   = "import_cattle",
+  tropolink_china = "wind_china",
+  tropolink_japan = "wind_japan",
+  tropolink_nk    = "wind_NK",
+  horse_import    = "import_horse"
+)
+
+weighted_score <- function(data, w, map, stat = "mean") {
+  scores  <- as.matrix(st_drop_geometry(data)[, names(map)])
+  weights <- unname(w[stat, map])
+  as.numeric(scores %*% weights) / sum(weights)   # normalised by the sum of weights
+}
+
+# Add normalized scores for each pathway
+Risk_introduction$cattle_import   <- cattle_import$NBBV_norm
+Risk_introduction$tropolink_china <- tropolink_china$X_norm
+Risk_introduction$tropolink_japan <- tropolink_japan$X_norm
+Risk_introduction$tropolink_nk    <- tropolink_northkorea$X_norm
+Risk_introduction$horse_import    <- horse_import$NBCV_norm
+
+# Weighted raw scores
+Risk_introduction$raw_score_sc1 <- weighted_score(Risk_introduction, final_w_intro_sc1, pathway_map)
+Risk_introduction$raw_score_sc2 <- weighted_score(Risk_introduction, final_w_intro_sc2, pathway_map)
+
+Risk_introduction
+```
+
+Export
+
+```{r}
+st_write(Risk_introduction, "data/raw_df/risk_introduction_sc1_sc2.shp")
+```
+
+## Diffusion
+
+```{r}
+
+# Reorder the rows of df so that its district IDs follow ordre_ref
+reorder_matrice <- function(df, nom_col_origine, ordre_ref) {
+  ids <- as.character(df[[nom_col_origine]])
+  idx <- match(ordre_ref, ids)  # find order
+  
+  if (any(is.na(idx))) stop("Missing districts")
+  
+  df_reordered <- df[idx, ]
+  return(df_reordered)
+}
+
+order_ref <- gsub("^X", "", colnames(cows_gravity_market_norm)[-c(1)])
+
+cows_gravity_farms_norm <- reorder_matrice(cows_gravity_farm_norm, "district_i", order_ref)
+shortdist_vect_norm <- reorder_matrice(shortdist_vect_norm, "district_j", order_ref)
+horse_gravity_farm_norm <- reorder_matrice(horse_gravity_farm_norm, "district_i", order_ref)
+
+# Extract without ID column
+mat_cows_gravity_farm <- as.matrix(cows_gravity_farm_norm[, -c(1)])
+mat_cows_gravity_market <- as.matrix(cows_gravity_market_norm[, -c(1)])
+mat_cows_gravity_slaughter <- as.matrix(cows_gravity_slaughter_norm[, -c(1)])
+mat_shortdist_vect <- as.matrix(shortdist_vect_norm[, -c(1)])
+mat_horse_gravity_farm <- as.matrix(horse_gravity_farm_norm[, -c(1)])
+mat_horse_gravity_slaughter <- as.matrix(horse_gravity_slaughter_norm[, -c(1)])
+
+#--------------------
+# Calculate final score
+#--------------------
+
+total_weights_diffusion <- sum(final_w_diffusion["mean",])
+
+Risk_spread <- (
+  mat_cows_gravity_farm * final_w_diffusion["mean","transport_farm_cattle"] +
+  mat_cows_gravity_market * final_w_diffusion["mean","transport_market_cattle"] +
+  mat_cows_gravity_slaughter * final_w_diffusion["mean","transport_slaughter_cattle"] +
+  mat_shortdist_vect * final_w_diffusion["mean","wind"] +
+  mat_horse_gravity_farm * final_w_diffusion["mean","transport_farm_horse"] +
+  mat_horse_gravity_slaughter * final_w_diffusion["mean","transport_slaughter_horse"]
+) / total_weights_diffusion
+
+rownames(Risk_spread) <- cows_gravity_farm_norm[[1]] # name districts 
+
+Risk_spread_df <- data.frame( district_i = order_ref, as.data.frame(Risk_spread)) # add column with name district 
+
+```
+
+```{r}
+
+write_csv(Risk_spread_df, "data/raw_df/risk_diffusion.csv")
+
+```
+
+```{r}
+
+#----------------------------------
+# Visualize a diffusion map
+#----------------------------------
+
+# District of interest
+district_focus <- "41280"
+
+flux_out <- Risk_spread_df %>%
+  filter(district_i == district_focus)
+
+# reformat
+flux_long <- flux_out %>%
+  pivot_longer(cols = -district_i, names_to = "destination", values_to = "potential_flow") %>%
+  mutate(destination = gsub("^X", "", destination))  
+
+# get a sp for district
+districts_sf <- cattle_import[, c("SIG_CD", "geometry")]
+
+# join geometry for plotting
+flux_map <- districts_sf %>%
+  left_join(flux_long, by = c("SIG_CD" = "destination"))
+
+ggplot(flux_map) +
+  geom_sf(aes(fill = potential_flow), color = "black", linewidth = 0.1) +
+  scale_fill_gradientn(colours = c("#ffeeee", "#ff0000"),
+    na.value = "grey80",
+    name = "Diffusion risk") +
+  labs(title = paste("Diffusion risk from district ", district_focus),
+    subtitle = "Score weighted for each pathway") +
+  theme_minimal()
+
+```
+
+# Final risk maps
+
+Combines raw risk maps with the district susceptibilities. Raw risk maps and susceptibilities are combined using categories, according to the OIE guidelines.
+
+## Introduction
+
+First, we need to change the scores into categories (qualitative). We pick 6 categories to match with OIE guidelines.
+
+```{r}
+levels <- c("Very low", "Low", "Medium", "High", "Very high")
+
+#--------------
+# Convert score into categories
+#--------------
+
+max_intro <- max(Risk_introduction$raw_score_sc1, Risk_introduction$raw_score_sc2, na.rm = TRUE)
+breaks_intro <- seq(0, max_intro, length.out = 6)
+
+Risk_introduction$raw_score_sc1_cat <- cut(Risk_introduction$raw_score_sc1, breaks = breaks_intro, labels = levels, include.lowest = TRUE)
+Risk_introduction$raw_score_sc2_cat <- cut(Risk_introduction$raw_score_sc2, breaks = breaks_intro, labels = levels, include.lowest = TRUE)
+
+table(Risk_introduction$raw_score_sc1_cat)
+table(Risk_introduction$raw_score_sc2_cat)
+
+
+#-------------------------------
+# Convert susceptibility into categories
+#-------------------------------
+
+# Jointure sur SIG_CD
+Risk_introduction_cat <- Risk_introduction %>%
+  left_join(st_drop_geometry(cattle_density[, c("SIG_CD", "X_norm")]), by = "SIG_CD") %>% rename("cattle_density"="X_norm")
+
+# catgorise cattle density
+breaks_densite <- seq(0, 1, length.out = 6)
+
+Risk_introduction_cat$cattle_density_cat <- cut(as.numeric(Risk_introduction_cat$cattle_density),
+  breaks = breaks_densite, labels = levels,include.lowest = TRUE)
+
+```
+
+Combine both categories using the matrix from OIE
+
+```{r}
+
+#--------------
+# Matrix to combine
+#--------------
+
+# Combined matrix, from OIE
+matrix_combined <- matrix(
+  c("Very low", "Low",    "Low",    "Medium",    "Medium",
+    "Low",      "Low",    "Medium", "Medium",    "Medium",
+    "Low",      "Medium", "Medium", "High",      "High",
+    "Medium",   "Medium", "High",   "High",      "Very high",
+    "Medium",   "High",   "High",   "Very high", "Very high"),
+  nrow = 5, ncol = 5,
+  byrow = FALSE,
+  dimnames = list(
+    risk   = levels,  # rows = risk introduction
+    susceptibility = levels   # columns = susceptibility (cow density)
+  )
+)
+
+#--------------
+# Lookup function
+#--------------
+# Returns an ordered factor; NA wherever either input is NA
+combine_risk <- function(intro_cat, suscept_cat, mat = matrix_combined) {
+  stopifnot(length(intro_cat) == length(suscept_cat))
+
+  r <- as.character(intro_cat)
+  s <- as.character(suscept_cat)
+
+  bad <- setdiff(unique(c(r, s)), c(NA, rownames(mat)))
+  if (length(bad) > 0)
+    stop("Unknown categories: ", paste(bad, collapse = ", "),
+         ". Expected: ", paste(rownames(mat), collapse = ", "))
+
+  out <- rep(NA_character_, length(r))
+  ok  <- !is.na(r) & !is.na(s)
+  out[ok] <- mat[cbind(r[ok], s[ok])]
+
+  out <- factor(out, levels = rownames(mat), ordered = TRUE)
+  if (!is.null(dim(intro_cat))) dim(out) <- dim(intro_cat)   # keep the matrix shape
+  out
+}
+
+#--------------
+# Final risk score
+#--------------
+
+Risk_introduction_cat$final_risk_sc1 <- combine_risk(Risk_introduction_cat$raw_score_sc1_cat, Risk_introduction_cat$cattle_density_cat)
+Risk_introduction_cat$final_risk_sc2 <- combine_risk(Risk_introduction_cat$raw_score_sc2_cat, Risk_introduction_cat$cattle_density_cat)
+
+
+table(Risk_introduction_cat$final_risk_sc1, useNA = "always")
+table(Risk_introduction_cat$final_risk_sc2, useNA = "always")
+```
+
+```{r}
+#--------
+# Export
+#--------
+st_write(Risk_introduction_cat, "data/final_df/introduction/risk_introduction_final_cat.shp")
+```
+
+## Diffusion
+
+Again, change scores into 6 categories (qualitative).
+
+```{r}
+
+vals <- as.matrix(Risk_spread_df[, -1])
+
+# Find the diagonal by matching district IDs to column names and replace by Self
+col_ids  <- gsub("^X", "", colnames(vals))
+diag_col <- match(as.character(Risk_spread_df$district_i), col_ids)
+diag_idx <- cbind(row = which(!is.na(diag_col)), col = diag_col[!is.na(diag_col)])
+
+# Exclude the diagonal (self-flows) when computing the breaks
+vals_off <- vals
+vals_off[diag_idx] <- NA
+
+breaks_diff <- seq(0, max(vals_off, na.rm = TRUE), length.out = length(levels) + 1)
+
+#categorise values in matrix
+cat_mat <- matrix(
+  as.character(cut(vals, breaks = breaks_diff, labels = levels, include.lowest = TRUE)),
+  nrow = nrow(vals), dimnames = dimnames(vals)
+)
+cat_mat[diag_idx] <- "Self"
+
+Risk_spread_cat <- data.frame(district_i = Risk_spread_df$district_i, cat_mat,
+                              check.names = FALSE)
+
+table(unlist(Risk_spread_cat[, -1]))
+```
+
+Now combine with susceptibility
+
+```{r}
+
+# ============================================================
+# 1. SUSCEPTIBILITY OF EACH DESTINATION DISTRICT (one per column)
+# ============================================================
+spread_mat <- as.matrix(Risk_spread_cat[, -1])
+col_ids    <- gsub("^X", "", colnames(spread_mat))
+
+suscept_by_col <- as.character(Risk_introduction_cat$cattle_density_cat)[
+  match(col_ids, as.character(Risk_introduction_cat$SIG_CD))
+]
+
+if (anyNA(match(col_ids, as.character(Risk_introduction_cat$SIG_CD))))
+  warning("Some destination districts were not found in Risk_introduction$SIG_CD: ",
+          paste(col_ids[is.na(match(col_ids, as.character(Risk_introduction_cat$SIG_CD)))],
+                collapse = ", "))
+
+# Same shape as the spread matrix: column j holds the susceptibility of district j
+suscept_mat <- matrix(rep(suscept_by_col, each = nrow(spread_mat)),
+                      nrow = nrow(spread_mat))
+
+# ============================================================
+# 2. COMBINE WITH THE RISK MATRIX
+# ============================================================
+is_self <- spread_mat == "Self" & !is.na(spread_mat)
+spread_mat[is_self] <- NA                      # "Self" is not a valid category
+
+final_vec <- combine_risk(spread_mat, suscept_mat)   # works on the whole matrix at once
+
+final_mat <- matrix(as.character(final_vec), nrow = nrow(spread_mat),
+                    dimnames = dimnames(spread_mat))
+final_mat[is_self] <- "Self"                   # restore the diagonal
+
+Risk_spread_final <- data.frame(district_i = Risk_spread_cat$district_i,
+                                final_mat, check.names = FALSE)
+
+table(unlist(Risk_spread_final[, -1]), useNA = "ifany")
+```
+
+## Final visualisation - diffusion
+
+Plot all diffusion maps
+
+```{r}
+
+colnames(Risk_spread_final) <- gsub("^X", "", colnames(Risk_spread_final))
+
+Risk_spread_final_long <- Risk_spread_final %>%
+  pivot_longer(
+    cols = -district_i,
+    names_to = "district_j",
+    values_to = "risk_diffusion"
+  )
+
+levels_map <- c("Very low", "Low", "Medium", "High", "Very high", "Self")
+Risk_spread_final_long$risk_diffusion <- factor(Risk_spread_final_long$risk_diffusion, levels = levels_map)
+
+map_data <- cattle_density %>%
+  select(SIG_CD, geometry) %>%
+  right_join(Risk_spread_final_long, by = c("SIG_CD" = "district_j"))
+
+# one facet per district (very large)
+# panel_diffusion <- ggplot(map_data) +
+#   geom_sf(aes(fill = risque_diffusion), color = NA) +
+#   facet_wrap(~ district_i) +
+#   scale_fill_manual(values = c("Very low"= "#ffeeee","Low"="#ffb2b2", "Medium"="#ff7777","High"="#ff3b3b", "Very high"="#AE191C","Self"="yellow"),
+#     na.value = "white", drop = FALSE) +
+#   theme_void(base_size = 6) +
+#   theme(strip.text = element_text(size = 4), legend.position = "bottom") +
+#   labs(fill = "Risque de diffusion", title = "Risque de diffusion depuis chaque district (229 cartes)"
+#   )
+# ggsave("data/final_df/diffusion/panel_229_cartes_diffusion.png", plot = panel_diffusion, width = 40, height = 40, dpi = 150, limitsize = FALSE)
+
+# plot for only some districts
+some_districts <- unique(map_data$district_i)[100:103]
+ggplot(map_data %>% filter(district_i %in% some_districts)) +
+   geom_sf(aes(fill = risk_diffusion), color = NA) +
+   facet_wrap(~ district_i) +
+   scale_fill_manual(values = c("Very low"="#2c7bb6","Low"="#abd9e9", "Medium"="#ffffbf","High"="#fdae61","Very high"="#d7191c","Self"="grey85")) +
+   theme_void(base_size = 8) +
+   theme(legend.position = "bottom")
+```
