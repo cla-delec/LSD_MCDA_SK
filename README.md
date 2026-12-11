@@ -1,16 +1,19 @@
 # LSD_MCDA_SK
 
-Repository containing the data and code to reproduce the analyses of "A multi-route risk assessment of lumpy skin disease virus introduction into South Korea
-": a multi-criteria analysis to map the risk of introduction and spread of lumpy skin disease (LSD) in South Korea.
+A multi-criteria analysis to map the risk of introduction and spread of lumpy skin disease (LSD) in South Korea, work done by ENVT (National Veterinary School of Toulouse, France) to inform the APQA (Animal and Plant Quarantine Agency, South Korea) on the planning of surveillance and control strategies.
+
+Repository containing the data and code associated with the manuscript *"A multi-route risk assessment of lumpy skin disease virus introduction into South Korea"*
+Timmerman Lou, Woo-Hyun Kim, Vergne Timothée, Delecroix Clara
+The manuscript focuses on the introduction and does not include the between-district spread risk assessment, included in this repository. 
 
 ## Scripts
 
 The main analysis is in `scripts/Code final.qmd` (R / Quarto). It follows these steps:
 
-* import of the raw data
-* standardization of the criteria
-* weighting of the criteria (expert elicitation)
-* raw risk maps, then final risk maps, for the introduction and spread pathways
+* Import the raw data
+* Standardization of the data for each pathway
+* Weighting of the criteria (expert elicitation)
+* Raw risk maps, then final risk maps, for the introduction and spread pathways
 
 The Tropolink analysis is in `scripts/Tropolink.qmd`. It includes the backward analysis, the forward analysis and the processing of the results.
 
