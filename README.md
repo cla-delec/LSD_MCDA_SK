@@ -20,21 +20,24 @@ The folder `scripts_example_tropolink/` contains a simplified example of how to 
 
 All the data are in the `data/` folder.
 
-### Raw data
+### Introduction risk data
 
 * `raw_cow_import/`: raw data on cattle imports (shapefile)
 * `raw_horse_import/`: raw data on horse imports (shapefile)
 * `tropolink_china_raw/`, `tropolink_japan_raw/`, `tropolink_NK_raw/`: raw Tropolink outputs for China, Japan and North Korea (shapefiles)
-* `transport_cows_slaughter/`: [cattle transport to slaughterhouses]
-* `transport_horses_slaughter/`: [horse transport to slaughterhouses]
-* `raw_density_cows/`: [cattle density by district] (shapefile)
 
-### Spread risk matrices
+### Spread risk data
 
 * `matrix_raw_transport_cows/`: raw flow matrix (gravity model) of cattle movements between farms
 * `matrix_raw_transport_horses/`: raw flow matrix (gravity model) of horse movements between farms
 * `matrix_markets_raw/`: raw flow matrix (gravity model) of movements between markets
 * `wind_short_dist/`: short-distance spread of vectors between districts
+* `transport_cows_slaughter/`: cattle transport to slaughterhouses
+* `transport_horses_slaughter/`: horse transport to slaughterhouses
+
+## District susceptibility
+
+* `raw_density_cows/`: cattle density by district (shapefile)
 
 ### Introduction risk results
 
