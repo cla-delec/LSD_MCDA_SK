@@ -478,6 +478,173 @@ ggplot(flux_map) +
   theme_minimal()
 
 ```
+## Sensitivity analysis
+
+The weights come from expert elicitation, so they are uncertain. To test how much the maps depend on them, each pathway weight is in turn increased and decreased by one standard deviation (SD). The difference is redistributed equally among the other pathways, so the total weight stays the same. The risk scores are recomputed for each of these scenarios (2 per pathway) and compared with the baseline using boxplots and rank tables.
+
+### Helper functions
+
+```{r}
+# ----------------------------------------------------
+# Modify the weights of one pathway by +/- 1 SD
+# ----------------------------------------------------
+perturb_weights <- function(w, pathway, sign = 1) {
+  base   <- w["mean", ]
+  sd_    <- w["sd", ]
+  others <- setdiff(names(base), pathway)
+
+  new <- base
+  new[pathway] <- base[pathway] + sign * sd_[pathway]
+  new[others]  <- base[others]  - sign * sd_[pathway] / length(others)  # redistribute the difference
+
+  pmax(new, 0)   # a weight cannot be negative
+}
+
+# ----------------------------------------------------
+# Run all sensitivity scenarios
+# score_fun: function(weights) -> named vector of scores (one per district)
+# Returns a long data frame: district / scenario / score
+# -------------------------------------------------------
+run_sensitivity <- function(w, score_fun) {
+  scenarios <- expand.grid(pathway = colnames(w), direction = c("plus", "minus"),
+                           stringsAsFactors = FALSE)
+
+  map_dfr(seq_len(nrow(scenarios)), function(i) {
+    sign_  <- ifelse(scenarios$direction[i] == "plus", 1, -1)
+    scores <- score_fun(perturb_weights(w, scenarios$pathway[i], sign_))
+
+    data.frame(district = names(scores),
+               scenario = paste(scenarios$pathway[i], scenarios$direction[i], sep = "_"),
+               score    = as.numeric(scores))
+  })
+}
+
+# ------------------------------------------------------------------
+# Boxplot: score variability per district, top districts highlighted
+# ------------------------------------------------------------------
+plot_sensitivity <- function(df_long, base_scores, title, subtitle = NULL,
+                             base_colour = "skyblue", xlab = "Districts", top_n = 20) {
+  top_ids <- names(sort(base_scores, decreasing = TRUE))[1:top_n]
+
+  df_long %>%
+    mutate(in_top = district %in% top_ids) %>%
+    ggplot(aes(x = reorder(district, -score, FUN = median), y = score, fill = in_top)) +
+    geom_boxplot(outlier.shape = NA) +
+    scale_fill_manual(values = c("FALSE" = base_colour, "TRUE" = "orange"),
+                      labels = c("FALSE" = "Other districts",
+                                 "TRUE"  = paste("Top", top_n, "districts at risk"))) +
+    labs(title = title, subtitle = subtitle, x = xlab, y = "Risk score",
+         fill = "Baseline ranking") +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6),
+          legend.position = "bottom")
+}
+
+# ----------------------------------------------------
+# Rank table for the top districts of the baseline map
+# ----------------------------------------------------
+rank_summary <- function(df_long, base_scores, top_n = 20) {
+  top_ids <- names(sort(base_scores, decreasing = TRUE))[1:top_n]
+
+  initial <- data.frame(district     = names(base_scores),
+                        initial_rank = rank(-base_scores, ties.method = "min"))
+
+  df_long %>%
+    group_by(scenario) %>%
+    mutate(rank = rank(-score, ties.method = "min")) %>%   # rank within each scenario
+    ungroup() %>%
+    filter(district %in% top_ids) %>%
+    group_by(district) %>%
+    summarise(rank_min = min(rank), rank_max = max(rank),
+              always_in_top = all(rank <= top_n)) %>%
+    left_join(initial, by = "district") %>%
+    arrange(initial_rank)
+}
+```
+
+### Introduction
+
+```{r}
+district_ids <- st_drop_geometry(Risk_introduction)$SIG_CD
+
+intro_score_fun <- function(wts) { # Score function: modified weights -> scores per district
+  scores <- weighted_score(Risk_introduction, rbind(mean = wts), pathway_map)
+  setNames(scores, district_ids)
+}
+
+# Baseline scores (from the raw risk maps)
+base_intro_sc1 <- setNames(Risk_introduction$raw_score_sc1, district_ids)
+base_intro_sc2 <- setNames(Risk_introduction$raw_score_sc2, district_ids)
+
+# Sensitivity scenarios
+sens_intro_sc1 <- run_sensitivity(final_w_intro_sc1, intro_score_fun)
+sens_intro_sc2 <- run_sensitivity(final_w_intro_sc2, intro_score_fun)
+
+```
+
+#### Scenario 1
+
+```{r}
+plot_sensitivity(sens_intro_sc1, base_intro_sc1,
+                 title = "Sensitivity analysis - Introduction, Scenario 1",
+                 subtitle = "Variability of the risk score when each weight varies by ± SD")
+
+rank_summary(sens_intro_sc1, base_intro_sc1)
+```
+
+#### Scenario 2
+
+```{r}
+plot_sensitivity(sens_intro_sc2, base_intro_sc2,
+                 title = "Sensitivity analysis - Introduction, Scenario 2",
+                 subtitle = "Variability of the risk score when each weight varies by ± SD")
+
+rank_summary(sens_intro_sc2, base_intro_sc2)
+```
+
+### Diffusion
+
+The diffusion risk is a matrix (origin x destination), so the analysis is done from one district of interest. The origin district itself is excluded from the destinations (as for "Self" in the final maps).
+
+```{r}
+# District of interest
+district_focus <- "52140"
+
+# Pathway matrices, named like the columns of final_w_diffusion
+diffusion_mats <- list(
+  transport_farm_cattle      = mat_cows_gravity_farm,
+  transport_market_cattle    = mat_cows_gravity_market,
+  transport_slaughter_cattle = mat_cows_gravity_slaughter,
+  wind                       = mat_shortdist_vect,
+  transport_farm_horse       = mat_horse_gravity_farm,
+  transport_slaughter_horse  = mat_horse_gravity_slaughter
+)
+
+row_focus    <- match(district_focus, order_ref)
+destinations <- gsub("^X", "", colnames(mat_cows_gravity_market))
+keep         <- destinations != district_focus
+
+# Score function: modified weights -> scores towards each destination
+diffusion_score_fun <- function(wts) {
+  contrib <- sapply(names(diffusion_mats), function(p) diffusion_mats[[p]][row_focus, ] * wts[p])
+  scores  <- rowSums(contrib) / sum(wts)
+  setNames(scores, destinations)[keep]
+}
+
+# Baseline scores
+base_diffusion <- diffusion_score_fun(final_w_diffusion["mean", ])
+
+# Sensitivity scenarios
+sens_diffusion <- run_sensitivity(final_w_diffusion, diffusion_score_fun)
+
+plot_sensitivity(sens_diffusion, base_diffusion,
+                 title = paste("Sensitivity analysis - Diffusion from district", district_focus),
+                 subtitle = paste0("Variability of the risk towards the ", length(base_diffusion),
+                                   " destinations (± SD)"),
+                 base_colour = "aquamarine3", xlab = "Destination districts")
+
+rank_summary(sens_diffusion, base_diffusion)
+```
 
 # Final risk maps
 
@@ -702,3 +869,50 @@ ggplot(map_data %>% filter(district_i %in% some_districts)) +
    theme_void(base_size = 8) +
    theme(legend.position = "bottom")
 ```
+## Permutation test
+
+We test whether the first outbreaks occurred in at-risk districts more often than expected by chance. The observed number of outbreaks falling in districts with a final risk ≥ Medium is compared with the same number obtained from 1000 random draws of districts (with replacement).
+
+```{r}
+at_risk_levels <- c("Medium", "High", "Very high")
+
+# Outbreaks and the district they fall in
+outbreaks <- st_read("data/outbreaks/first_6_cases_2023.shp") %>%
+  st_transform(st_crs(Risk_introduction_cat))
+
+outbreak_districts <- st_join(outbreaks, st_make_valid(Risk_introduction_cat)[, "SIG_CD"], join = st_within)$SIG_CD
+
+# ============================================================
+# Permutation test for one scenario
+# ============================================================
+permutation_test <- function(risk, title, n_sim = 1000) {
+  districts  <- Risk_introduction_cat$SIG_CD
+  is_at_risk <- risk %in% at_risk_levels
+  n          <- length(outbreak_districts)
+
+  observed  <- sum(is_at_risk[match(outbreak_districts, districts)])
+  set.seed(123)   # same draws if the code is rerun
+  simulated <- replicate(n_sim, sum(sample(is_at_risk, n, replace = TRUE)))
+  p_value   <- mean(simulated >= observed)
+
+  plot <- ggplot(data.frame(n_risk = simulated), aes(x = n_risk)) +
+    geom_bar(fill = "#A6BCAA", color = "white") +
+    geom_vline(xintercept = observed, color = "#CB4850", linetype = "dashed", linewidth = 1) +
+    annotate("text", x = observed, y = Inf, vjust = 1.3, hjust = -0.05, size = 4, label = paste0("n = ", observed, "\np-value = ", round(p_value, 3))) +
+    scale_x_continuous(breaks = 0:n) +
+    labs(x = "Number of outbreaks in at-risk districts (≥ Medium)", y = "Number of draws", title = title) +
+    theme_minimal(base_size = 13)
+
+  list(observed = observed, p_value = p_value, plot = plot)
+}
+
+perm_sc1 <- permutation_test(Risk_introduction_cat$final_risk_sc1, "Scenario 1")
+perm_sc2 <- permutation_test(Risk_introduction_cat$final_risk_sc2, "Scenario 2")
+
+perm_sc1$plot | perm_sc2$plot   # patchwork
+
+c(sc1 = perm_sc1$p_value, sc2 = perm_sc2$p_value)
+
+```
+
+
